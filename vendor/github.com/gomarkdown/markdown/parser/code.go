@@ -205,17 +205,7 @@ func unescapeString(str []byte) []byte {
 // isBackslashEscape reports whether data[i] is a backslash that escapes the
 // punctuation character after it.
 func isBackslashEscape(data []byte, i int) bool {
-	return data[i] == '\\' && i+1 < len(data) && isEscapable(data[i+1])
-}
-
-func isEscapable(c byte) bool {
-	switch c {
-	case '!', '"', '#', '$', '%', '&', '\'', '(', ')', '*', '+', ',', '.', '/', ':',
-		';', '<', '=', '>', '?', '@', '[', '\\', ']', '^', '_', '`', '{', '|', '}', '~', '-':
-		return true
-	default:
-		return false
-	}
+	return data[i] == '\\' && i+1 < len(data) && textutil.IsEscapable(data[i+1])
 }
 
 func findEntityEnd(str []byte, start int) int {

@@ -5,6 +5,8 @@ import (
 	"html"
 	"io"
 	"regexp"
+
+	"github.com/gomarkdown/markdown/internal/textutil"
 )
 
 const (
@@ -102,18 +104,17 @@ func Escape(w io.Writer, text []byte) {
 }
 
 // removeBackslashEscapes returns text without the backslashes of Markdown
-// escapes.
+// escapes. A backslash before anything but ASCII punctuation, or at the end,
+// is literal and stays, as in C:\dir.
 func removeBackslashEscapes(text []byte) []byte {
 	out := make([]byte, 0, len(text))
-	escaped := false
-	for _, char := range text {
-		if char == '\\' {
-			escaped = !escaped
-			if escaped {
-				continue
-			}
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c == '\\' && i+1 < len(text) && textutil.IsEscapable(text[i+1]) {
+			i++
+			c = text[i]
 		}
-		out = append(out, char)
+		out = append(out, c)
 	}
 	return out
 }
