@@ -86,7 +86,7 @@ output := markdown.ToHTML([]byte("# Hello\n"), p, nil)
 
 `parser.NewCommonMarkWithExtensions(extensions)` adds the extensions most documents need on top of CommonMark, following [GitHub Flavored Markdown](https://github.github.com/gfm/) where it differs from the historical parser. Of `extensions`, those in `parser.CommonMarkExtensions` apply and the rest are ignored:
 
-- `parser.Tables`: pipe tables, which can interrupt a paragraph
+- `parser.Tables`: pipe tables, which can interrupt a paragraph if they have a header. Adjacent pipes (`||`) make an empty cell instead of a cell spanning columns
 - `parser.Strikethrough`: `~~text~~`
 - `parser.Autolink`: bare `http://`, `https://`, `ftp://` and `mailto:` URLs become links, without trailing punctuation or an unbalanced closing parenthesis
 - `parser.AutoHeadingIDs`: heading ids made from the heading text
@@ -255,7 +255,8 @@ implements the following extensions:
   Total   | 50
   ```
 
-  A cell spanning multiple columns (colspan) is supported; just repeat the pipe symbol:
+  A cell spanning multiple columns (colspan) is supported, except in
+  [CommonMark](#commonmark) mode; just repeat the pipe symbol:
 
   ```
   Name    | Age

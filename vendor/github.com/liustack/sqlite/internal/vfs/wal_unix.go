@@ -61,6 +61,20 @@ import (
 //
 // With locking_mode=EXCLUSIVE from the start, the WAL index is in memory and
 // no other process has the database: the cut needs no lock.
+//
+// A failed sync of the database stops its WAL the same way, and cuts
+// nothing. A checkpoint that a reader holds back copies frames into the
+// database without syncing it, and the WAL index counts them as copied:
+// from then on readers read those pages from the database, and the next
+// checkpoint copies only the frames after them. When a later sync of the
+// database fails, the kernel may drop those pages too, and the next sync
+// succeeds. A checkpoint would then count every frame as copied, and the
+// next writer would start the WAL over, writing over the only copy of the
+// pages. Stopped, the WAL keeps every frame, and no one uses the index of
+// the failure once the WAL opens again: the next connection builds it from
+// the frames, with nothing counted as copied, and its checkpoint copies
+// every frame again. When this process was alone, the node empties the -shm
+// as it closes. When it was not, settle empties it (stopped.reindex).
 
 // wal is a WAL file of one or more Files of the process.
 type wal struct {
@@ -186,6 +200,14 @@ type stopped struct {
 	// or later, after the frames a checkpoint may have copied. clean when
 	// there is nothing to cut.
 	at int64
+	// reindex says a sync of the database failed: the index counts frames
+	// as copied that may not be in the database. So settle empties the -shm
+	// it opened itself also when nothing is cut, as cut does for frames it
+	// cuts. The next process to open the -shm empties it in any case, but a
+	// process that saw the DMS lock held by the other process, and takes its
+	// own once settle let go, would use the index as it is. Under a node of
+	// this process, node.alone empties it as the node closes.
+	reindex bool
 	// wiped says settle emptied the -shm before a cut that then failed.
 	wiped bool
 }
@@ -255,26 +277,33 @@ func kept(x *index, frames uint32, wal int) (off int64, ok bool) {
 // learn takes down what the failed sync left of the WAL name, of the
 // descriptor fd, dirty being the first byte written since its last good
 // sync, and cuts the WAL when no other process has the database open.
-// settled says the WAL is fit to open again. s is nil when what was left
-// could not be learned.
-func learn(name string, fd int, dirty int64) (s *stopped, settled bool) {
-	s = &stopped{at: dirty}
+// reindex is stopped.reindex. settled says the WAL is fit to open again. s
+// is nil when what was left could not be learned.
+func learn(name string, fd int, dirty int64, reindex bool) (s *stopped, settled bool) {
+	s = &stopped{at: dirty, reindex: reindex}
 	db := strings.TrimSuffix(name, "-wal")
-	if unix.Fstat(fd, &s.wal) != nil || unix.Stat(db, &s.db) != nil {
+	if unix.Stat(db, &s.db) != nil {
 		return nil, false
 	}
 	node := lockNode(fileID{uint64(s.db.Dev), uint64(s.db.Ino)}, name)
 	if node == nil {
 		// The WAL index is in memory.
+		if fd < 0 || unix.Fstat(fd, &s.wal) != nil {
+			return nil, false
+		}
 		return s, s.cut(name, fd, -1)
 	}
 	defer node.mu.Unlock()
-	// From here no checkpoint of the process copies a page: see copies.
-	node.stopped = true
+	// From here no checkpoint of the process copies a page, and no
+	// connection of it reads the database: see copies.
+	node.stopped.Store(true)
+	if fd < 0 {
+		return nil, false
+	}
 	// The lock comes before the look at the WAL index and the files: until
 	// it is had, a checkpoint of another process may be copying frames.
 	alone := node.lockDMSAlone()
-	if alone && (unix.Fstat(fd, &s.wal) != nil || unix.Stat(db, &s.db) != nil) {
+	if unix.Fstat(fd, &s.wal) != nil || alone && unix.Stat(db, &s.db) != nil {
 		return nil, false
 	}
 	s.shared = true
@@ -282,27 +311,32 @@ func learn(name string, fd int, dirty int64) (s *stopped, settled bool) {
 	if s.idx, ok = readIndex(node.fd); !ok {
 		return nil, false
 	}
-	frames := max(s.idx.nBackfill, s.idx.attempted)
-	if node.slots[shmCkptSlot].state.Load()&slotExcl != 0 || node.excl {
-		// A connection of the process may be at a checkpoint, and then what
-		// the index says a checkpoint set out to copy is its own mark, which
-		// it wrote before its sync of the WAL. If that is the sync that
-		// failed, it copied nothing, and the mark would keep every frame
-		// that may not be on disk. So what counts is what was noted: the
-		// mark that was there before, and its own once it copied a page.
-		if !node.ckpt.ok {
+	// With nothing written since the last good sync there is nothing to
+	// cut, whatever a checkpoint copied.
+	if dirty != clean {
+		frames := max(s.idx.nBackfill, s.idx.attempted)
+		if node.slots[shmCkptSlot].state.Load()&slotExcl != 0 || node.excl {
+			// A connection of the process may be at a checkpoint, and then
+			// what the index says a checkpoint set out to copy is its own
+			// mark, which it wrote before its sync of the WAL. If that is
+			// the sync that failed, it copied nothing, and the mark would
+			// keep every frame that may not be on disk. So what counts is
+			// what was noted: the mark that was there before, and its own
+			// once it copied a page.
+			if !node.ckpt.ok {
+				return nil, false
+			}
+			frames = s.idx.nBackfill
+			if node.ckpt.salts == s.idx.salts() {
+				frames = max(frames, node.ckpt.attempted)
+			}
+		}
+		keep, ok := kept(&s.idx, frames, fd)
+		if !ok {
 			return nil, false
 		}
-		frames = s.idx.nBackfill
-		if node.ckpt.salts == s.idx.salts() {
-			frames = max(frames, node.ckpt.attempted)
-		}
+		s.at = max(dirty, keep)
 	}
-	keep, ok := kept(&s.idx, frames, fd)
-	if !ok {
-		return nil, false
-	}
-	s.at = max(dirty, keep)
 	if !alone {
 		return s, false
 	}
@@ -355,16 +389,21 @@ func (s *stopped) cut(name string, fd, shm int) bool {
 	if unix.Fstat(fd, &st) != nil {
 		return false
 	}
-	if s.at >= st.Size {
+	none := s.at >= st.Size
+	if none && !s.reindex {
 		return true
 	}
 	if shm >= 0 {
 		// The -shm goes first, as when the first process opens it, so that
-		// no process finds a WAL index that counts the frames cut.
+		// no process finds a WAL index that counts the frames cut, or
+		// counts frames as copied into a database whose sync failed.
 		if retry(func() error { return unix.Ftruncate(shm, 3) }) != nil {
 			return false
 		}
 		s.wiped = true
+	}
+	if none {
+		return true
 	}
 	// As the sync that failed, the cut may not reach the disk.
 	if faultOn(name, OpTruncate) != OK {
@@ -456,6 +495,11 @@ func (f *File) detachWAL() {
 	f.wal = nil
 	wals.Lock()
 	defer wals.Unlock()
+	w.release()
+}
+
+// release drops a File of w, or the hold of stopWAL. Under wals.
+func (w *wal) release() {
 	w.nRef--
 	switch {
 	case w.nRef > 0:
@@ -477,22 +521,70 @@ func (w *wal) wrote(off int64) {
 	}
 }
 
-// fail stops the WAL after a sync of f failed, dirty being the first byte
-// written since the last good sync, and cuts it there when it can. w.io is
-// held alone.
-func (w *wal) fail(f *File, dirty int64) {
+// fail stops the WAL after a sync failed, dirty being the first byte written
+// since the last good sync of the WAL, and cuts it there when it can. fd is
+// a descriptor of the WAL, -1 when there is none: the WAL then stays stopped
+// as long as the process runs. reindex is stopped.reindex. w.io is held
+// alone.
+func (w *wal) fail(fd int, dirty int64, reindex bool) {
 	wals.Lock()
 	w.failed.Store(true)
 	stoppedWALs.Add(1)
-	fd := f.fd
-	if held, err := unix.FcntlInt(uintptr(f.fd), unix.F_DUPFD_CLOEXEC, 3); err == nil {
-		w.held, fd = held, held
+	if fd >= 0 {
+		if held, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 3); err == nil {
+			w.held, fd = held, held
+		}
 	}
 	w.settling = true
 	wals.Unlock()
 	// Without wals: on a disk that fails the cut may take long.
-	s, settled := learn(w.name, fd, dirty)
+	s, settled := learn(w.name, fd, dirty, reindex)
 	wals.Lock()
 	w.stop, w.settled, w.settling = s, settled, false
 	wals.Unlock()
+}
+
+// stopWAL stops the WAL of f, a main database, after a sync of f failed,
+// as a failed sync of the WAL stops it, and cuts nothing: see the top of
+// this file. A database whose WAL no File of the process has open is not in
+// WAL mode, and is left as it is.
+func (f *File) stopWAL() {
+	name := f.path + "-wal"
+	wals.Lock()
+	var w *wal
+	for _, o := range wals.m {
+		if o.name == name && o.nRef > 0 && !o.failed.Load() {
+			w = o
+			break
+		}
+	}
+	if w == nil {
+		wals.Unlock()
+		return
+	}
+	// Held as a File of it is, so that it is not dropped meanwhile.
+	w.nRef++
+	wals.Unlock()
+	defer func() {
+		wals.Lock()
+		w.release()
+		wals.Unlock()
+	}()
+	w.io.Lock()
+	defer w.io.Unlock()
+	if w.failed.Load() {
+		return
+	}
+	// A descriptor of the WAL for fail, which keeps a copy of it.
+	fd, err := openFD(name, unix.O_RDWR|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		fd = -1
+	} else if unix.Fstat(fd, &f.st) != nil || (fileID{uint64(f.st.Dev), uint64(f.st.Ino)}) != w.id {
+		unix.Close(fd)
+		fd = -1
+	}
+	w.fail(fd, clean, true)
+	if fd >= 0 {
+		unix.Close(fd)
+	}
 }

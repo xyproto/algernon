@@ -7,7 +7,10 @@
 
 package vfs
 
-import "sync/atomic"
+import (
+	"sync/atomic"
+	"time"
+)
 
 // Op is a file operation a test can make fail (SetFault).
 type Op int
@@ -46,4 +49,27 @@ func faultOn(path string, op Op) int {
 		return (*p)(path, op)
 	}
 	return OK
+}
+
+// syncWatch is the function SetSyncWatch set, nil when none is.
+var syncWatch atomic.Pointer[func(path string, start time.Time, took time.Duration)]
+
+// SetSyncWatch has every sync of a file told to f once it returns: the
+// name the file was opened with, when the sync began and how long it took,
+// the function SetFault set included. It is for tests that must tell a
+// commit the disk held from one the code held. nil turns it off.
+func SetSyncWatch(f func(path string, start time.Time, took time.Duration)) {
+	if f == nil {
+		syncWatch.Store(nil)
+		return
+	}
+	syncWatch.Store(&f)
+}
+
+// watchSync tells SetSyncWatch's function of a sync of path that began at
+// start. Called with defer as the sync begins.
+func watchSync(path string, start time.Time) {
+	if p := syncWatch.Load(); p != nil {
+		(*p)(path, start, time.Since(start))
+	}
 }

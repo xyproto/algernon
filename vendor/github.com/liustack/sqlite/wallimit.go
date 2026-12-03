@@ -86,6 +86,7 @@ func (c *conn) restartWAL(l *writeLock) {
 		return
 	}
 	l.walPage = size
+	l.n.pageSize.Store(size)
 	now, _, ok := c.c.WALNow()
 	frames, limit := int64(now), c.walLimit/(size+walFrameHeader)
 	if !ok || frames < limit {
@@ -101,7 +102,10 @@ func (c *conn) restartWAL(l *writeLock) {
 	if c.c.BusyTimeout(int(walWait/time.Millisecond)) != nil {
 		return
 	}
+	start := time.Now()
 	_, _, err = c.c.Checkpoint(csqlite.CheckpointRestart)
+	l.n.checkpoints.Add(1)
+	l.n.checkpointTime.Add(int64(time.Since(start)))
 	c.c.BusyTimeout(was)
 	if err != nil {
 		// Readers held it off, or c reads itself (a query not read to its
@@ -110,4 +114,5 @@ func (c *conn) restartWAL(l *writeLock) {
 		return
 	}
 	l.walRestarts.Add(1)
+	l.n.walFrames.Store(0) // the next writer writes the WAL from its start
 }

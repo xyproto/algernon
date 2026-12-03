@@ -5526,7 +5526,7 @@ TEXT ·fts5IterClose(SB), $72-16
 	WORD $0xb5000595
 	WORD $0xf940f148
 	WORD $0xeb0802df
-	WORD $0x540002a2
+	WORD $0x54000302
 	WORD $0xf940e948
 	WORD $0xeb0802df
 	WORD $0x540001e3
@@ -5546,13 +5546,16 @@ TEXT ·fts5IterClose(SB), $72-16
 	WORD $0x17ffffe7
 	WORD $0xf940ed48
 	WORD $0xeb0802df
-	WORD $0x54000242
+	WORD $0x54000083
+	WORD $0xf940dd48
+	WORD $0xf900dd56
+	WORD $0x17ffffef
 	WORD $0xf9417d48
 	WORD $0xa902a7ea
-	WORD $0xb5000588
+	WORD $0xb5000528
 	MOVD $·engine_rodata+3600(SB), R9
 	WORD $0xb9400128
-	WORD $0x350005e8
+	WORD $0x35000588
 	WORD $0xf9401528
 	WORD $0xf94027f4
 	WORD $0xaa1603f5
@@ -5562,10 +5565,7 @@ TEXT ·fts5IterClose(SB), $72-16
 	CALL (R9)
 	WORD $0xa942a7ea
 	WORD $0xf94027f4
-	WORD $0x17ffffe2
-	WORD $0xf940dd48
-	WORD $0xf900dd56
-	WORD $0x17ffffde
+	WORD $0x17ffffdf
 	MOVD $·engine_rodata+3600(SB), R8
 	WORD $0xf94027f4
 	WORD $0xa902a7ea
@@ -5596,7 +5596,7 @@ TEXT ·fts5IterClose(SB), $72-16
 	WORD $0xf9000bf5
 	WORD $0xf9000ff6
 	BL ·measureAllocationSize(SB)
-	WORD $0x17ffffda
+	WORD $0x17ffffdd
 	WORD $0xf90013f6
 	MOVD $·engine_rodata+4040(SB), R8
 	WORD $0xf9400115
@@ -5637,7 +5637,7 @@ TEXT ·fts5IterClose(SB), $72-16
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	WORD $0x17ffffab
+	WORD $0x17ffffae
 	MOVD $·engine_rodata+3600(SB), R8
 	WORD $0xf94027f4
 	WORD $0xf9404108

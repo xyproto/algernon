@@ -19,5 +19,5 @@ func (f *vfsFile) Unlock(LockLevel) error {
 }
 
 func (f *vfsFile) CheckReservedLock() (bool, error) {
-	return false, _IOERR_CHECKRESERVEDLOCK
+	return false, nil // returning an error breaks journal recovery
 }

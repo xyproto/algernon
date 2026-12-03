@@ -10,8 +10,10 @@ package csqlite
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unsafe"
 )
 
@@ -79,10 +81,33 @@ type stack struct {
 	collatePanic string
 	// db is the connection on the stack, for go_collate_failed.
 	db uintptr
+	// open holds the handles of the files SQLite opened for the connection
+	// and has not closed, in the order it opened them. Only the goroutine
+	// that runs the C touches it, and Close once no C runs.
+	open []uintptr
+	// busy is how the connection of the stack waits when it finds a file
+	// locked (Conn.SetBusy), nil to sleep as SQLite's own handler does.
+	// busyWaited is how much of its busy timeout the wait running now has
+	// taken so far, busyPolled says its last sleep polled and busyEnd is
+	// when that sleep ended (host_busy). Only the goroutine that runs the C
+	// touches them.
+	busy       BusyFunc
+	busyWaited time.Duration
+	busyPolled bool
+	busyEnd    time.Time
+	// lockNote is told when a file of the connection starts or stops
+	// holding a lock (Conn.SetBusy). It runs on the goroutine that runs
+	// the C.
+	lockNote LockNote
+	// interrupted gets a token from Conn.Interrupt, which ends the sleep
+	// of a wait for a lock. A token may be left from an interrupt with no
+	// wait: it ends one sleep early, and the lock is tried once more.
+	interrupted chan struct{}
 }
 
 // stacks finds the stack of a shadow pointer, for a callback that must mark
-// it. It is read only on the failure path.
+// it or needs what it holds. It is read on the failure path and when a
+// connection waits for a lock.
 var stacks sync.Map // base -> *stack
 
 // poison marks the stack of sp as broken after a panic in a host callback.
@@ -92,6 +117,50 @@ func poison(sp uintptr, cause any) {
 		s.cause.CompareAndSwap(nil, fmt.Sprint(cause))
 		s.broken.Store(true)
 	}
+}
+
+// fileOpened notes that SQLite opened the file of handle h for the
+// connection on the stack of sp.
+func fileOpened(sp, h uintptr) {
+	if v, ok := stacks.Load(stackBase(sp)); ok {
+		s := v.(*stack)
+		s.open = append(s.open, h)
+	}
+}
+
+// fileClosed notes that SQLite closed the file of handle h.
+func fileClosed(sp, h uintptr) {
+	if v, ok := stacks.Load(stackBase(sp)); ok {
+		s := v.(*stack)
+		if i := slices.Index(s.open, h); i >= 0 {
+			s.open = slices.Delete(s.open, i, i+1)
+		}
+	}
+}
+
+// closeFiles closes the files SQLite left open for a broken connection,
+// last opened first, as its xClose would: each gives back its locks, those
+// of the shared memory too, and leaves the shared memory and the file's
+// locks to the other connections. The connection's SQLite runs no more, so
+// for the other connections of the file it is as if its process had died,
+// which SQLite recovers from: what it had not committed is past the end of
+// the WAL, or in a journal the next connection rolls back. No C runs.
+func (s *stack) closeFiles() {
+	for i := len(s.open) - 1; i >= 0; i-- {
+		s.closeFile(s.open[i])
+	}
+	s.open = nil
+}
+
+// closeFile closes the file of handle h. A panic there, after the one that
+// broke the connection, is not let out of Close.
+func (s *stack) closeFile(h uintptr) {
+	defer func() { recover() }()
+	f := files.get(h)
+	held, keeps := f.Holds(), f.KeepsOut()
+	f.Close()
+	noteLock(s.base, held, keeps, false, false)
+	files.remove(h)
 }
 
 // stackLayout is where the shadow stack goes in a mapping of 2*stackSize+page
@@ -111,7 +180,7 @@ func newStack() (*stack, error) {
 	if err != nil {
 		return nil, fmt.Errorf("csqlite: map a shadow stack: %w", err)
 	}
-	s := &stack{base: base}
+	s := &stack{base: base, interrupted: make(chan struct{}, 1)}
 	stacks.Store(base, s)
 	*s.pollCounter() = pollInterval
 	s.arena = takeArena()

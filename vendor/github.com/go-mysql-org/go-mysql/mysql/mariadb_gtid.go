@@ -107,6 +107,12 @@ type MariadbGTIDSet struct {
 	Sets map[uint32]*MariadbGTID
 }
 
+// This ensures that MariadbGTIDSet implements the GTIDSet and slog.LogValuer interfaces
+var (
+	_ GTIDSet        = &MariadbGTIDSet{}
+	_ slog.LogValuer = &MariadbGTIDSet{}
+)
+
 // ParseMariadbGTIDSet parses str into mariadb gtid sets
 func ParseMariadbGTIDSet(str string) (GTIDSet, error) {
 	s := new(MariadbGTIDSet)
@@ -145,6 +151,12 @@ func (s *MariadbGTIDSet) Update(GTIDStr string) error {
 	sp := strings.Split(GTIDStr, ",")
 	// todo, handle redundant same uuid
 	for i := range sp {
+		if sp[i] == "" {
+			// Skip empty segments (leading, trailing or doubled commas):
+			// ParseMariadbGTID reads them as the zero GTID, which would
+			// rewind an existing position in domain 0 back to sequence 0.
+			continue
+		}
 		gtid, err := ParseMariadbGTID(sp[i])
 		if err != nil {
 			return errors.Trace(err)
@@ -155,6 +167,14 @@ func (s *MariadbGTIDSet) Update(GTIDStr string) error {
 		}
 	}
 	return nil
+}
+
+// LogValue implements slog.LogValuer, rendering the set in its textual form.
+func (s *MariadbGTIDSet) LogValue() slog.Value {
+	if s == nil {
+		return slog.AnyValue(nil)
+	}
+	return slog.StringValue(s.String())
 }
 
 func (s *MariadbGTIDSet) String() string {

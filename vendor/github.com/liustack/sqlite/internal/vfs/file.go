@@ -44,6 +44,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -344,7 +345,7 @@ func (f *File) Close() int {
 // ReadAt reads len(p) bytes at off. When the file ends first, the rest of p
 // is zeroed and the result is SQLITE_IOERR_SHORT_READ.
 func (f *File) ReadAt(p []byte, off int64) int {
-	if f.stopped || f.wal != nil && f.wal.failed.Load() {
+	if f.stopped || f.wal != nil && f.wal.failed.Load() || f.shm != nil && f.shm.node.stopped.Load() {
 		return IOErrRead
 	}
 	got := 0
@@ -437,8 +438,8 @@ func (f *File) Truncate(size int64) int {
 
 // Sync writes the file to disk, and the directory entry of a new journal
 // the first time. See fullFsync for what each system does. A failed sync of
-// a WAL stops the WAL: see wal_unix.go. A failed sync of a rollback journal
-// stops the File: see journal_unix.go.
+// a WAL, or of a database in WAL mode, stops the WAL: see wal_unix.go. A
+// failed sync of a rollback journal stops the File: see journal_unix.go.
 func (f *File) Sync(flags int) int {
 	w := f.wal
 	if w == nil {
@@ -447,11 +448,20 @@ func (f *File) Sync(flags int) int {
 		}
 		rc := f.sync(flags)
 		switch {
-		case !f.journal:
 		case rc == OK:
-			f.dirty = clean
-		default:
+			if f.journal {
+				f.dirty = clean
+			}
+		case f.journal:
 			f.stopJournal()
+		case !f.noLock:
+			if f.shm != nil {
+				// First, before stopWAL waits for the WAL: readers of the
+				// process take pages from the database that the kernel
+				// may drop from now on.
+				f.shm.node.stopped.Store(true)
+			}
+			f.stopWAL()
 		}
 		return rc
 	}
@@ -463,13 +473,16 @@ func (f *File) Sync(flags int) int {
 	dirty := w.dirty.Swap(clean)
 	rc := f.sync(flags)
 	if rc != OK {
-		w.fail(f, dirty)
+		w.fail(f.fd, dirty, false)
 	}
 	return rc
 }
 
 // sync is Sync without what a WAL needs.
 func (f *File) sync(flags int) int {
+	if syncWatch.Load() != nil {
+		defer watchSync(f.path, time.Now())
+	}
 	if rc := f.faultOf(OpSync); rc != OK {
 		return rc
 	}

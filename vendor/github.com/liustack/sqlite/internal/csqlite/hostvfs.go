@@ -57,7 +57,9 @@ func host_open(sp, name, flags, a uintptr) (ret uintptr) {
 	if r != sqliteOK {
 		return rc(r)
 	}
-	*(*int64)(at(a + 8)) = int64(files.add(f))
+	h := files.add(f)
+	fileOpened(sp, h)
+	*(*int64)(at(a + 8)) = int64(h)
 	putInt(a+20, out)
 	putInt(a+24, f.DeviceCharacteristics())
 	return sqliteOK
@@ -104,6 +106,82 @@ func host_sleep(sp, us uintptr) {
 	time.Sleep(time.Duration(i32(us)) * time.Microsecond)
 }
 
+// busyDelays are the times SQLite's own busy handler sleeps, in
+// milliseconds: the first, the second and so on, and the last one from then
+// on.
+var busyDelays = [...]time.Duration{1, 2, 5, 10, 15, 20, 25, 25, 25, 50, 50, 100}
+
+// BusyFunc waits when a connection finds a file locked, and returns for the
+// lock to be tried again. sleep is how long SQLite's own handler would
+// sleep now: it waits no longer, and less when it knows the lock is gone.
+// late says the connection has waited half its busy timeout. A token on
+// interrupted ends the wait. again is false to give up: the connection gets
+// SQLITE_BUSY. polled says it slept less than sleep for a lock it cannot
+// know the end of, as one another process holds, and looks again soon: the
+// busy timeout then counts the time on the clock (host_busy).
+type BusyFunc func(sleep time.Duration, late bool, interrupted <-chan struct{}) (again, polled bool)
+
+// host_busy is the busy handler of the connection on the stack of sp
+// (goBusy in engine/os.c): it waits and gives 1 for the lock to be tried
+// again, or 0 when the waits since the first of this row have taken the
+// busy timeout, ms.
+//
+// A wait counts as SQLite's own handler counts: the sleep it asked for, not
+// the time it took. A goroutine that woke late, as with every core busy,
+// does not give up after fewer tries than SQLite would. A wait that ended
+// early counts the time it took.
+//
+// A wait that polled counts the time on the clock instead, the try of the
+// lock after the wait before it too. Its tries come each millisecond, and
+// what they take beside the sleeps would otherwise let the wait last
+// several times its busy timeout: on windows a try for SQLite's SHARED lock
+// sleeps 2 ms while another process commits, and a goroutine back from a
+// lock call can wait for a core.
+func host_busy(sp, ms, count uintptr) (ret uintptr) {
+	defer failWith(sp, &ret, 0)
+	v, ok := stacks.Load(stackBase(sp))
+	if !ok {
+		return 0
+	}
+	st := v.(*stack)
+	start := time.Now()
+	n := int(i32(count))
+	if n <= 0 {
+		n, st.busyWaited = 0, 0
+	} else if st.busyPolled {
+		st.busyWaited += start.Sub(st.busyEnd)
+	}
+	st.busyPolled = false
+	timeout := time.Duration(i32(ms)) * time.Millisecond
+	left := timeout - st.busyWaited
+	if left <= 0 {
+		return 0
+	}
+	sleep := min(busyDelays[min(n, len(busyDelays)-1)]*time.Millisecond, left)
+	polled := false
+	if st.busy != nil {
+		var again bool
+		if again, polled = st.busy(sleep, left <= timeout/2, st.interrupted); !again {
+			return 0
+		}
+	} else {
+		t := time.NewTimer(sleep)
+		select {
+		case <-t.C:
+		case <-st.interrupted:
+			t.Stop()
+		}
+	}
+	end := time.Now()
+	if polled {
+		st.busyWaited += end.Sub(start)
+	} else {
+		st.busyWaited += min(end.Sub(start), sleep)
+	}
+	st.busyPolled, st.busyEnd = polled, end
+	return 1
+}
+
 // testNowMs, set by a test only, is the time host_now_ms gives in place of
 // the clock's: TestDiffC runs the engine at the time its C side runs at.
 var testNowMs int64
@@ -132,8 +210,12 @@ func host_localtime(sp, t, out uintptr) {
 
 func host_close(sp, f uintptr) (ret uintptr) {
 	defer failWith(sp, &ret, sqliteIOErr)
-	r := files.get(f).Close()
+	file := files.get(f)
+	held, keeps := file.Holds(), file.KeepsOut()
+	r := file.Close()
+	noteLock(sp, held, keeps, false, false)
 	files.remove(f)
+	fileClosed(sp, f)
 	return rc(r)
 }
 
@@ -172,12 +254,52 @@ func host_file_size(sp, f, size uintptr) (ret uintptr) {
 
 func host_lock(sp, f, level uintptr) (ret uintptr) {
 	defer failWith(sp, &ret, sqliteIOErr)
-	return rc(files.get(f).Lock(i32(level)))
+	file := files.get(f)
+	held, keeps := file.Holds(), file.KeepsOut()
+	r := file.Lock(i32(level))
+	// Also when it failed: a File refused EXCLUSIVE keeps PENDING.
+	noteLock(sp, held, keeps, file.Holds(), file.KeepsOut())
+	return rc(r)
 }
 
 func host_unlock(sp, f, level uintptr) (ret uintptr) {
 	defer failWith(sp, &ret, sqliteIOErr)
-	return rc(files.get(f).Unlock(i32(level)))
+	file := files.get(f)
+	held, keeps := file.Holds(), file.KeepsOut()
+	r := file.Unlock(i32(level))
+	noteLock(sp, held, keeps, file.Holds(), file.KeepsOut())
+	return rc(r)
+}
+
+// LockNote is told when a file of a connection starts (1) or stops (-1)
+// holding a lock: held is for SHARED or more, which keeps a commit without a
+// WAL out, and keeps for PENDING or more, which keeps every other connection
+// out. One of the two is not 0.
+type LockNote func(held, keeps int)
+
+// noteLock tells the connection on the stack of sp what a call changed of
+// the locks one of its files holds, when it changed any.
+func noteLock(sp uintptr, held, keeps, heldNow, keepsNow bool) {
+	if held == heldNow && keeps == keepsNow {
+		return
+	}
+	v, ok := stacks.Load(stackBase(sp))
+	if !ok {
+		return
+	}
+	if note := v.(*stack).lockNote; note != nil {
+		note(delta(held, heldNow), delta(keeps, keepsNow))
+	}
+}
+
+func delta(was, now bool) int {
+	switch {
+	case was == now:
+		return 0
+	case now:
+		return 1
+	}
+	return -1
 }
 
 func host_check_reserved_lock(sp, f, res uintptr) (ret uintptr) {

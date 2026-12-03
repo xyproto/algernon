@@ -73,6 +73,9 @@ func parseAttributeList(data []byte, requireEOL bool) (*ast.Attribute, int) {
 				esc = false
 				continue
 			}
+			if quote {
+				continue
+			}
 			if !addAttrChunk(b, data[trail+1:i], false) {
 				return nil, 0
 			}

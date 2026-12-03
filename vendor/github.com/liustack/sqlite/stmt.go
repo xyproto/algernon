@@ -14,10 +14,12 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/liustack/sqlite/internal/csqlite"
+	"github.com/liustack/sqlite/internal/queuehook"
 )
 
 type stmt struct {
@@ -32,15 +34,22 @@ type stmt struct {
 	changesConn bool
 	// explain says the statement is an EXPLAIN: see prepareAgain.
 	explain bool
-	// once is a statement of conn.QueryContext: its rows finalize it.
+	// once is a statement of conn.QueryContext, or one closed with its rows
+	// open: its rows finalize it.
 	once bool
-	// kept is the query a statement of conn.QueryContext is cached for, used
-	// when it last ran, and keptAt its Reprepares when it was kept (cache.go).
+	// kept is the query a statement of conn.QueryContext is cached for. used
+	// is when a statement of the query or write cache last ran, and keptAt
+	// its Reprepares when it was kept (cache.go).
 	kept   string
 	used   uint64
 	keptAt int
-	// busy says rows of the statement are open.
-	busy bool
+	// size is what a kept query or write holds, its SQL counted (cache.go).
+	size int
+	// rows are the open rows of the statement, nil when it has none.
+	rows *rows
+	// prev and next link the statements of the connection that are not
+	// finalized (conn.live), so that Close can end them.
+	prev, next *stmt
 	// cols, decl and isTime describe the columns of its rows. They are read
 	// again when SQLite has prepared the statement again after a change of
 	// the schema (prepared counts those).
@@ -48,6 +57,9 @@ type stmt struct {
 	decl     []string
 	isTime   []bool
 	prepared int
+	// held are the parameters the last bind gave text or a BLOB, of which
+	// SQLite keeps a copy until the parameter is bound again (letGo).
+	held []int
 }
 
 // columns reads the names and declared types of the columns, once for each
@@ -78,12 +90,20 @@ var (
 	_ driver.StmtQueryContext = (*stmt)(nil)
 )
 
+// Close finalizes the statement. database/sql closes a statement prepared
+// on a sql.Conn when the program does, also with its rows still open: those
+// rows go on, and finalize it when they are closed.
 func (s *stmt) Close() error {
 	if s.s == nil {
 		return nil
 	}
+	if s.rows != nil {
+		s.once = true
+		return nil
+	}
 	err := s.s.Finalize()
 	s.s = nil
+	s.c.unlink(s)
 	return err
 }
 
@@ -106,16 +126,28 @@ func named(args []driver.Value) []driver.NamedValue {
 }
 
 func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
-	return s.exec(ctx, args)
+	defer s.c.unmark()
+	r, err := s.exec(ctx, args)
+	if err != nil {
+		return nil, s.c.noteErr(err)
+	}
+	return r, nil
 }
 
 func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (*result, error) {
 	c := s.c
+	if s.s == nil {
+		return nil, errStmtClosed
+	}
 	if c.retired() {
-		return nil, driver.ErrBadConn
+		return nil, c.refusal()
 	}
 	if err := c.txEnded(); err != nil {
 		return nil, err
+	}
+	if s.rows != nil {
+		// Stepped under its rows and reset, it would start them again.
+		return nil, errors.New("sqlite: the rows of the statement are still open")
 	}
 	if err := s.prepareAgain(); err != nil {
 		return nil, err
@@ -125,10 +157,21 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (*result, err
 	if c.wl != nil && !c.writing && !c.private() && c.c.AutoCommit() && !c.c.InTx() && s.s.Mergeable() {
 		return c.wl.submit(ctx, c, s, args)
 	}
+	// The time of a statement that may commit, for Stats: a write that takes
+	// the write lock itself, and a COMMIT run while the connection holds it
+	// (countCommit). The writes of a transaction are not timed.
+	timed := c.wl != nil && (!c.writing && !s.readOnly || c.writing && s.readOnly)
 	if err := c.beginWrite(ctx, s.readOnly); err != nil {
 		return nil, err
 	}
+	var start time.Time
+	if timed {
+		start = time.Now()
+	}
 	r, err := s.run(ctx, args)
+	if timed {
+		c.runTime = time.Since(start)
+	}
 	c.endWrite()
 	if s.changesConn {
 		// DETACH changes the connection too: settings are read after it.
@@ -151,10 +194,10 @@ func (s *stmt) prepareAgain() error {
 	if !s.explain {
 		return nil
 	}
-	if s.busy {
+	if s.rows != nil {
 		return errors.New("sqlite: the rows of the statement are still open")
 	}
-	p, _, err := s.c.prepareOne(s.sql)
+	p, _, err := s.c.prepareOne(context.Background(), s.sql)
 	if err != nil {
 		return err
 	}
@@ -170,6 +213,8 @@ func (s *stmt) prepareAgain() error {
 // the connection and runs no statement, which SQLite may refuse after one
 // that failed.
 func (c *conn) changed() {
+	// PRAGMA busy_timeout puts SQLite's own busy handler back.
+	c.c.InstallBusy()
 	if ms, ok := c.c.BusyTimeoutNow(); ok {
 		c.busyTimeout = time.Duration(ms) * time.Millisecond
 	}
@@ -210,7 +255,12 @@ func (s *stmt) step(ctx context.Context) (res *result, stepped bool, err error) 
 }
 
 func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	return s.query(ctx, args)
+	defer s.c.unmark()
+	r, err := s.query(ctx, args)
+	if err != nil {
+		return nil, s.c.noteErr(err)
+	}
+	return r, nil
 }
 
 // query runs the statement to its first row, so that its columns are the
@@ -218,13 +268,16 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 // after a change of the schema), and a context done before then stops it.
 func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (*rows, error) {
 	c := s.c
+	if s.s == nil {
+		return nil, errStmtClosed
+	}
 	if c.retired() {
-		return nil, driver.ErrBadConn
+		return nil, c.refusal()
 	}
 	if err := c.txEnded(); err != nil {
 		return nil, err
 	}
-	if s.busy {
+	if s.rows != nil {
 		return nil, errors.New("sqlite: the rows of the statement are still open")
 	}
 	if err := s.prepareAgain(); err != nil {
@@ -263,17 +316,41 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (*rows, erro
 		c.endWrite()
 		return nil, ctxErr(ctx, err)
 	}
-	s.busy = true
 	s.columns()
 	r := &rows{s: s, ctx: ctx, stop: stop, first: true, done: !row}
+	s.rows = r
 	if !row {
 		r.end()
 	}
 	return r, nil
 }
 
+// bind gives each parameter of the statement its argument, and refuses
+// arguments that leave one out, so that the statement runs with the values
+// of this call alone. A bind that fails leaves some parameters with the
+// values of before, and the statement does not run.
+//
+// A statement SQLite never prepared again is not cleared first: in SQLite
+// 3.54.1 sqlite3_clear_bindings makes SQLite prepare the statement again at
+// its next step whenever its plan looked at the value of a parameter, even
+// for the same values, where binding a parameter does that only when the new
+// value calls for another plan. It first lets go of the text and BLOB of the
+// last bind (letGo), which binding a number over them would keep.
+//
+// A statement SQLite prepared again is cleared first. As SQLite 3.54.1
+// prepares a statement again, it gives the new program the marks of the old
+// one that say a parameter matters only as 0 or 1, also for a parameter the
+// new plan depends on wholly, such as one a partial index compares (fixed in
+// SQLite after 3.54.1, check-in 836eec040f). Binding a new value over such a
+// mark would run the plan made for the old value. Clearing makes SQLite
+// prepare it again for the new values, as it did before.
 func (s *stmt) bind(args []driver.NamedValue) error {
-	if err := s.s.ClearBindings(); err != nil {
+	if s.s.PreparedAgain() {
+		if err := s.s.ClearBindings(); err != nil {
+			return err
+		}
+		s.held = s.held[:0]
+	} else if err := s.letGo(); err != nil {
 		return err
 	}
 	named := false
@@ -285,7 +362,9 @@ func (s *stmt) bind(args []driver.NamedValue) error {
 		return fmt.Errorf("sqlite: %d arguments for %d parameters", len(args), s.nparams)
 	}
 	// bound marks what the arguments bind when some have names: SQLite would
-	// read a parameter left out as NULL.
+	// read a parameter left out as NULL, and keep the last of two arguments
+	// for one parameter. Without names each argument has a number of its
+	// own.
 	var small [64]bool
 	var bound []bool
 	if named {
@@ -303,6 +382,12 @@ func (s *stmt) bind(args []driver.NamedValue) error {
 			}
 		} else if i > s.nparams {
 			return fmt.Errorf("sqlite: %d arguments for %d parameters", len(args), s.nparams)
+		}
+		if bound != nil {
+			if bound[i-1] {
+				return fmt.Errorf("sqlite: two arguments for parameter %s", s.param(i))
+			}
+			bound[i-1] = true
 		}
 		var err error
 		switch v := a.Value.(type) {
@@ -322,20 +407,20 @@ func (s *stmt) bind(args []driver.NamedValue) error {
 			if v == nil {
 				err = s.s.BindNull(i) // as mattn/go-sqlite3 does
 			} else {
+				s.held = append(s.held, i)
 				err = s.s.BindBlob(i, v)
 			}
 		case string:
+			s.held = append(s.held, i)
 			err = s.s.BindText(i, v)
 		case time.Time:
+			s.held = append(s.held, i)
 			err = s.s.BindText(i, v.Format(timeFormat))
 		default:
 			return fmt.Errorf("sqlite: cannot bind %T", v)
 		}
 		if err != nil {
 			return err
-		}
-		if bound != nil {
-			bound[i-1] = true
 		}
 	}
 	if bound != nil {
@@ -344,19 +429,23 @@ func (s *stmt) bind(args []driver.NamedValue) error {
 	return nil
 }
 
+// param names parameter i in an error: by its name, or its number.
+func (s *stmt) param(i int) string {
+	if n := s.s.ParamName(i); n != "" {
+		return n
+	}
+	return strconv.Itoa(i)
+}
+
 // allBound says each parameter has an argument, given what bound marks. One
 // name used twice in the SQL is one parameter. A number up to the largest
 // needs an argument even when the SQL skips it (1 in "SELECT ?2, :x"), as
 // it does with no names.
 func (s *stmt) allBound(bound []bool) error {
 	for i := range s.nparams {
-		if bound[i] {
-			continue
+		if !bound[i] {
+			return fmt.Errorf("sqlite: no argument for parameter %s", s.param(i+1))
 		}
-		if n := s.s.ParamName(i + 1); n != "" {
-			return fmt.Errorf("sqlite: no argument for parameter %s", n)
-		}
-		return fmt.Errorf("sqlite: no argument for parameter %d", i+1)
 	}
 	return nil
 }
@@ -379,12 +468,18 @@ func (s *stmt) paramIndex(name string) int {
 // not step: SQLite forgets an interrupt that comes before a statement starts.
 // A cancel that comes while the step starts may still let the statement
 // finish, as sqlite3_interrupt says.
+//
+// A ctx with the mark of queuehook.NoInterrupt (a statement of the queue)
+// still stops the statement before it starts, and nothing after.
 func (c *conn) watch(ctx context.Context) (func(), error) {
 	if ctx.Done() == nil {
 		return func() {}, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if queuehook.Uninterrupted(ctx) {
+		return func() {}, nil
 	}
 	done := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
@@ -398,10 +493,13 @@ func (c *conn) watch(ctx context.Context) (func(), error) {
 	}, nil
 }
 
-// ctxErr is the error of the context when it ended the statement.
+// ctxErr is the error of the context when it ended the statement, or its
+// wait for a lock: SQLite then says the file is locked.
 func ctxErr(ctx context.Context, err error) error {
 	var e *csqlite.Error
-	if errors.As(err, &e) && e.Code() == 9 && ctx.Err() != nil { // SQLITE_INTERRUPT
+	// SQLITE_INTERRUPT, and SQLITE_BUSY itself: SQLITE_BUSY_SNAPSHOT and
+	// the like are not the end of a wait.
+	if errors.As(err, &e) && (e.Code() == 9 || e.ExtendedCode() == 5) && ctx.Err() != nil {
 		return ctx.Err()
 	}
 	return err
@@ -431,6 +529,13 @@ func (r *rows) end() {
 	r.stop = func() {}
 }
 
+// What a statement and rows answer once they are closed, by their own Close
+// or by that of their connection.
+var (
+	errStmtClosed = errors.New("sqlite: the statement is closed")
+	errRowsClosed = errors.New("sqlite: the rows are closed")
+)
+
 var (
 	_ driver.Rows                           = (*rows)(nil)
 	_ driver.RowsColumnTypeDatabaseTypeName = (*rows)(nil)
@@ -448,7 +553,7 @@ func (r *rows) Close() error {
 	}
 	r.close = true
 	r.stop()
-	r.s.busy = false
+	r.s.rows = nil
 	err := r.s.s.Reset()
 	r.s.c.endWrite()
 	if r.s.once {
@@ -463,11 +568,14 @@ func (r *rows) Close() error {
 	if r.done {
 		return nil // Next already gave the error of the statement
 	}
-	return err
+	return r.s.c.noteErr(err)
 }
 
 // NextRow steps to the next row.
 func (r *rows) NextRow() error {
+	if r.close {
+		return errRowsClosed
+	}
 	if r.first {
 		r.first = false
 		if r.done {
@@ -481,7 +589,7 @@ func (r *rows) NextRow() error {
 	row, err := r.s.s.Step()
 	if err != nil {
 		r.end()
-		return ctxErr(r.ctx, err)
+		return r.s.c.noteErr(ctxErr(r.ctx, err))
 	}
 	if !row {
 		r.end()
@@ -509,6 +617,9 @@ func (r *rows) Next(dest []driver.Value) error {
 // value is column i of the row as a driver.Value. It fails when SQLite has
 // no memory to give a text or a blob.
 func (r *rows) value(i int) (driver.Value, error) {
+	if r.close {
+		return nil, errRowsClosed
+	}
 	s := r.s.s
 	switch s.ColumnType(i) {
 	case csqlite.TypeInteger:
@@ -522,7 +633,7 @@ func (r *rows) value(i int) (driver.Value, error) {
 	case csqlite.TypeText:
 		v, err := s.ColumnText(i)
 		if err != nil {
-			return nil, err
+			return nil, r.s.c.noteErr(err)
 		}
 		if r.isTime(i) {
 			if t, ok := parseTime(v); ok {
@@ -533,7 +644,7 @@ func (r *rows) value(i int) (driver.Value, error) {
 	case csqlite.TypeBlob:
 		b, err := s.ColumnBlob(i)
 		if err != nil {
-			return nil, err
+			return nil, r.s.c.noteErr(err)
 		}
 		if b == nil {
 			b = []byte{}

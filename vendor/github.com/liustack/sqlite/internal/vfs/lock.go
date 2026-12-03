@@ -293,6 +293,18 @@ func (f *File) CheckReservedLock() (bool, int) {
 	return typ != unix.F_UNLCK, OK
 }
 
+// KeepsOut says the File holds PENDING or more on a main database: no other
+// connection, of this process or another, can take a lock on the file.
+func (f *File) KeepsOut() bool {
+	return !f.noLock && f.lock >= LockPending
+}
+
+// Holds says the File holds SHARED or more on a main database: no other
+// connection can take EXCLUSIVE, which a commit needs without a WAL.
+func (f *File) Holds() bool {
+	return !f.noLock && f.lock >= LockShared
+}
+
 // LockState is the lock level held, for SQLITE_FCNTL_LOCKSTATE.
 func (f *File) LockState() int {
 	return f.lock

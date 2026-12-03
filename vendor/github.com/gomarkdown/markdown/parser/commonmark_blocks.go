@@ -322,22 +322,31 @@ func (p *Parser) commonMarkAddHeading(level int, content []byte) {
 	p.AddBlock(heading)
 }
 
-// commonMarkTableStart reports whether data starts with the header and
-// delimiter rows of a table.
-func (p *Parser) commonMarkTableStart(data []byte) bool {
+// commonMarkTableStart reports whether data starts with a table, and whether
+// the table has a header row before the delimiter row.
+func (p *Parser) commonMarkTableStart(data []byte) (ok, hasHeader bool) {
 	if p.commonMarkExtensions&Tables == 0 {
-		return false
+		return false, false
 	}
 	line, _ := commonMarkLine(data)
 	if commonMarkIndent(line) > 3 || bytes.IndexByte(line, '|') < 0 {
-		return false
+		return false, false
 	}
-	size, _, _ := p.tableHeader(data[skipHSpace(data, 0):], false)
-	return size > 0
+	header, size, _ := p.tableStart(data[skipHSpace(data, 0):])
+	return size > 0, size > 0 && header != nil
+}
+
+// commonMarkTableInterrupts reports whether a table that starts at data ends
+// the paragraph before it. A table without a header, which starts with the
+// delimiter row, does not: that row follows a header with a different number
+// of cells or is just text.
+func (p *Parser) commonMarkTableInterrupts(data []byte) bool {
+	_, hasHeader := p.commonMarkTableStart(data)
+	return hasHeader
 }
 
 func (p *Parser) commonMarkTable(data []byte) int {
-	if !p.commonMarkTableStart(data) {
+	if ok, _ := p.commonMarkTableStart(data); !ok {
 		return 0
 	}
 	indent := skipHSpace(data, 0)
@@ -431,7 +440,7 @@ func (p *Parser) commonMarkParagraph(data []byte) int {
 				p.commonMarkAddHeading(level, bytes.Trim(content, " \t\n"))
 				return i + end
 			}
-			if commonMarkInterrupts(line) || p.commonMarkTableStart(data[i:]) {
+			if commonMarkInterrupts(line) || p.commonMarkTableInterrupts(data[i:]) {
 				break
 			}
 		}

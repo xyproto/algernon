@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"unsafe"
 
@@ -211,8 +210,15 @@ func Open(name string, flags int, vfs string) (*Conn, error) {
 	}
 	if r != OK {
 		err := c.err(int(r))
-		if c.db != 0 {
+		switch {
+		case st.broken.Load():
+			// No C runs on a broken stack.
+			st.closeFiles()
+		case c.db != 0:
 			sqlite3_close(c.sp, c.db)
+			if st.broken.Load() {
+				st.closeFiles()
+			}
 		}
 		st.free()
 		return nil, err
@@ -321,6 +327,7 @@ func (c *Conn) Close() error {
 	}
 	if err := c.brokenErr(); err != nil {
 		c.db = 0
+		c.st.closeFiles()
 		c.st.free()
 		return err
 	}
@@ -328,6 +335,11 @@ func (c *Conn) Close() error {
 		return c.err(int(r))
 	}
 	c.db = 0
+	// A host callback that panicked as SQLite closed the files leaves the
+	// rest of them open: SQLite returns OK all the same.
+	if c.st.broken.Load() {
+		c.st.closeFiles()
+	}
 	return c.st.free()
 }
 
@@ -367,7 +379,7 @@ func (c *Conn) Prepare(sql string) (s *Stmt, tail string, err error) {
 	if err := c.brokenErr(); err != nil {
 		return nil, "", err
 	}
-	if noStatement(sql) {
+	if NoStatement(sql) {
 		// What follows the last statement of an Exec. SQLite would copy it
 		// to find that out, and a copy that got no memory would fail the
 		// Exec after its statements committed.
@@ -439,36 +451,58 @@ func (c *Conn) prepare(sql string) (s *Stmt, tail string, err error) {
 	return &Stmt{c: c, p: p, kind: kind, writes: writes}, tail, nil
 }
 
-// noStatement says that sql holds nothing but white space, semicolons and
-// whole comments, as SQLite's tokenizer reads them: SQLite would prepare no
-// statement from it. Anything it is not sure of is left to SQLite.
-func noStatement(sql string) bool {
-	for i := 0; i < len(sql); i++ {
-		switch sql[i] {
-		case ' ', '\t', '\n', '\f', '\r', ';':
+// NoStatement says that SQLite would prepare no statement from sql, and
+// give no error: up to its end or its first NUL, where SQLite stops reading,
+// it holds nothing but white space, semicolons and comments, as SQLite's
+// tokenizer reads them (sqlite3GetToken).
+func NoStatement(sql string) bool {
+	at := func(i int) byte {
+		if i < len(sql) {
+			return sql[i]
+		}
+		return 0
+	}
+	for i := 0; ; {
+		switch at(i) {
+		case 0:
+			return true
+		case ';':
+			i++
+		case ' ', '\t', '\n', '\f', '\r':
+			// A run of white space (sqlite3Isspace), in which a \v counts
+			// too, though it starts none.
+			for i++; at(i) == ' ' || '\t' <= at(i) && at(i) <= '\r'; i++ {
+			}
+		case 0xef: // the byte order mark of UTF-8
+			if at(i+1) != 0xbb || at(i+2) != 0xbf {
+				return false
+			}
+			i += 3
 		case '-':
-			if i+1 == len(sql) || sql[i+1] != '-' {
+			if at(i+1) != '-' {
 				return false
 			}
-			n := strings.IndexByte(sql[i:], '\n')
-			if n < 0 {
-				return true
+			for i += 2; at(i) != 0 && at(i) != '\n'; i++ {
 			}
-			i += n
 		case '/':
-			if i+1 == len(sql) || sql[i+1] != '*' {
+			if at(i+1) != '*' || at(i+2) == 0 {
 				return false
 			}
-			n := strings.Index(sql[i+2:], "*/")
-			if n < 0 {
-				return false
+			// To the end of the comment, or of what SQLite reads: c is the
+			// byte before i.
+			c := at(i + 2)
+			for i += 3; c != '*' || at(i) != '/'; i++ {
+				if c = at(i); c == 0 {
+					break
+				}
 			}
-			i += n + 3
+			if c != 0 {
+				i++
+			}
 		default:
 			return false
 		}
 	}
-	return true
 }
 
 // rollbacks is how many transactions SQLite has rolled back on the
@@ -481,8 +515,16 @@ func (c *Conn) rollbacks() uint32 { return *(*uint32)(at(c.st.base + rollbackOff
 // I/O error, a full disk, a panic in a Go collation), or ROLLBACK ran.
 var ErrRolledBack = errors.New("sqlite: the transaction of the statement was rolled back while it ran: what it wrote is gone")
 
+// Rollbacks is how many transactions SQLite has rolled back on the
+// connection, for a count that only grows (it wraps at 2^32).
+func (c *Conn) Rollbacks() uint32 { return c.rollbacks() }
+
 // Changes is the number of rows the last statement changed.
 func (c *Conn) Changes() int64 { return int64(sqlite3_changes64(c.sp, c.db)) }
+
+// TotalChanges is the number of rows the statements of the connection
+// changed since it opened (sqlite3_total_changes64).
+func (c *Conn) TotalChanges() int64 { return int64(sqlite3_total_changes64(c.sp, c.db)) }
 
 // LastInsertRowID is the rowid of the last row inserted.
 func (c *Conn) LastInsertRowID() int64 { return int64(sqlite3_last_insert_rowid(c.sp, c.db)) }
@@ -516,12 +558,56 @@ func (c *Conn) AutoCommit() bool { return int32(sqlite3_get_autocommit(c.sp, c.d
 // too: in autocommit, a query not done holds one, with the snapshot it read.
 func (c *Conn) InTx() bool { return int32(sqlite3_txn_state(c.sp, c.db, 0)) != 0 }
 
+// InWrite says SQLite has a write transaction open on the connection
+// (SQLITE_TXN_WRITE). In autocommit that is while a statement that writes
+// is not done: one with rows not read to the end, and with it every
+// statement that wrote since, which commit together when it is.
+func (c *Conn) InWrite() bool { return int32(sqlite3_txn_state(c.sp, c.db, 0)) == 2 }
+
+// Active says a statement of the connection is not done: it stepped, and
+// neither ran to its end nor was reset (sqlite3_stmt_busy), as the rows of
+// a query not read to the end, also one of no table, which holds no
+// transaction. While one is, SQLite keeps an interrupt of the connection
+// until it is, and every statement the connection starts meanwhile fails
+// with it.
+func (c *Conn) Active() bool {
+	for p := sqlite3_next_stmt(c.sp, c.db, 0); p != 0; p = sqlite3_next_stmt(c.sp, c.db, p) {
+		if int32(sqlite3_stmt_busy(c.sp, p)) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // BusyTimeout sets how long a statement waits for a lock.
 func (c *Conn) BusyTimeout(ms int) error {
 	if err := c.brokenErr(); err != nil {
 		return err
 	}
-	return c.err(int(int32(sqlite3_busy_timeout(c.sp, c.db, uintptr(ms)))))
+	if err := c.err(int(int32(sqlite3_busy_timeout(c.sp, c.db, uintptr(ms))))); err != nil {
+		return err
+	}
+	go_busy_install(c.sp, c.db)
+	return nil
+}
+
+// InstallBusy puts the host's busy handler back in the place of SQLite's
+// own, which a PRAGMA busy_timeout installs with its timeout as SQLite
+// prepares it: in Prepare, in Exec, and in the Step of a statement that is
+// run a second time. The caller does it after each statement that changes
+// the connection (JustChanged, ChangesConn), failed or not.
+func (c *Conn) InstallBusy() {
+	if c.brokenErr() == nil {
+		go_busy_install(c.sp, c.db)
+	}
+}
+
+// SetBusy sets how the connection waits when it finds a file locked, nil to
+// sleep as SQLite's own handler does. note, when not nil, is told when a
+// file of the connection starts or stops holding a lock. Both run on the
+// goroutine that called SQLite, inside the call.
+func (c *Conn) SetBusy(f BusyFunc, note LockNote) {
+	c.st.busy, c.st.lockNote = f, note
 }
 
 // BusyTimeoutNow is the busy timeout of the connection in milliseconds, 0
@@ -562,6 +648,29 @@ func (c *Conn) Attached() bool {
 	return c.brokenErr() == nil && int32(go_attached(c.sp, c.db)) != 0
 }
 
+// QueryOnly says PRAGMA query_only is on. It reads a field and runs no
+// statement.
+func (c *Conn) QueryOnly() (bool, error) {
+	if err := c.brokenErr(); err != nil {
+		return false, err
+	}
+	return int32(go_query_only(c.sp, c.db, 2)) != 0, nil
+}
+
+// SetQueryOnly turns PRAGMA query_only on or off and says whether it was on.
+// Unlike the PRAGMA, it leaves the statements of the connection as they
+// were: SQLite does not prepare them again.
+func (c *Conn) SetQueryOnly(on bool) (was bool, err error) {
+	if err := c.brokenErr(); err != nil {
+		return false, err
+	}
+	var v uintptr
+	if on {
+		v = 1
+	}
+	return int32(go_query_only(c.sp, c.db, v)) != 0, nil
+}
+
 // Stmt is a prepared statement.
 type Stmt struct {
 	c    *Conn
@@ -576,6 +685,8 @@ type Stmt struct {
 	writes    bool
 	paused    bool
 	rollbacks uint32
+	// again says Reprepares was seen above zero (PreparedAgain).
+	again bool
 }
 
 // lost says whether a statement that writes lost its transaction while it
@@ -592,12 +703,33 @@ func (s *Stmt) lost() bool {
 // touches nothing only its connection has: run on another connection of
 // the same file, it does the same. After SQLite prepared the statement again
 // (a change of the schema can add a trigger or make a table a virtual one),
-// it is sorted again first.
+// it is sorted again first (Sort).
 func (s *Stmt) Mergeable() bool {
-	if p := s.Reprepares(); p != s.sorted {
-		s.kind, s.sorted = s.classify(), p
-	}
+	s.Sort()
 	return s.kind == writesMain
+}
+
+// Sort sorts the statement again when SQLite prepared it again since it was
+// last sorted, and gives the error of the prepare that takes. A statement
+// whose SQL no longer prepares is not mergeable: run on its own connection,
+// it gives its own error. It is sorted again at the next call, as the error
+// may pass (memory that ran out).
+//
+// SQLite runs statements of its own as it prepares one (it reads the
+// schema, and a virtual table reads its tables as it is connected), and
+// when one of them runs out of memory it rolls the transaction back. A
+// caller in a transaction looks at AutoCommit after an error.
+func (s *Stmt) Sort() error {
+	p := s.Reprepares()
+	if p == s.sorted {
+		return nil
+	}
+	kind, err := s.classify()
+	s.kind = kind
+	if err == nil {
+		s.sorted = p
+	}
+	return err
 }
 
 // Reclassify makes the next Mergeable sort the statement again: SQLite
@@ -606,15 +738,17 @@ func (s *Stmt) Reclassify() { s.sorted = -1 }
 
 // classify prepares the SQL of the statement once more and gives what
 // goClassify sees now. SQLite prepares it again in sqlite3_step from the
-// same SQL and the same schema. A statement that no longer prepares is not
-// mergeable: run on its own connection, it gives its own error.
-func (s *Stmt) classify() int32 {
+// same SQL and the same schema. One that does not prepare is private.
+func (s *Stmt) classify() (int32, error) {
 	t, _, err := s.c.Prepare(cstring(sqlite3_sql(s.c.sp, s.p)))
-	if err != nil || t == nil {
-		return private
+	if err != nil {
+		return private, err
+	}
+	if t == nil {
+		return private, nil
 	}
 	defer t.Finalize()
-	return t.kind
+	return t.kind, nil
 }
 
 // ChangesConn says the statement changes the connection itself: a PRAGMA
@@ -634,14 +768,35 @@ func (s *Stmt) IsExplain() bool { return int32(sqlite3_stmt_isexplain(s.c.sp, s.
 // it, run or not.
 func (c *Conn) ChangedItself() bool { return c.changed }
 
+// SetChangedItself puts back what ChangedItself said, after a Prepare that
+// only looked at a statement the DSN gives every connection of its key.
+func (c *Conn) SetChangedItself(v bool) { c.changed = v }
+
 // JustChanged says the last Prepare was of a statement that changes the
 // connection, even one that failed after SQLite applied it (PRAGMA
 // busy_timeout = 0 junk).
 func (c *Conn) JustChanged() bool { return c.justChanged }
 
 // Reprepares is how many times SQLite prepared the statement again, after a
-// change of the schema.
-func (s *Stmt) Reprepares() int { return int(int32(sqlite3_stmt_status(s.c.sp, s.p, 5, 0))) } // SQLITE_STMTSTATUS_REPREPARE
+// change of the schema or for the value of an argument, counted modulo 2^32
+// as SQLite counts it: never negative, so never the -1 of Reclassify.
+func (s *Stmt) Reprepares() int { return int(uint32(sqlite3_stmt_status(s.c.sp, s.p, 5, 0))) } // SQLITE_STMTSTATUS_REPREPARE
+
+// PreparedAgain says SQLite prepared the statement again at least once, as
+// far as the calls of PreparedAgain saw. Once true it stays true: the count
+// of Reprepares comes back to zero after 2^32. Between two runs SQLite
+// prepares a statement again a few times at most, so a caller that asks
+// before each run sees it.
+func (s *Stmt) PreparedAgain() bool {
+	if !s.again && s.Reprepares() != 0 {
+		s.again = true
+	}
+	return s.again
+}
+
+// MemUsed is about how many bytes the statement holds, the values of its
+// parameters included.
+func (s *Stmt) MemUsed() int { return int(int32(sqlite3_stmt_status(s.c.sp, s.p, 99, 0))) } // SQLITE_STMTSTATUS_MEMUSED
 
 func (s *Stmt) err(r uintptr) error { return s.c.err(int(int32(r))) }
 
@@ -670,7 +825,9 @@ func (s *Stmt) Reset() error {
 	return err
 }
 
-// ClearBindings sets every parameter to NULL.
+// ClearBindings sets every parameter to NULL. In SQLite 3.54.1 it makes
+// SQLite prepare the statement again at its next step when the plan looked
+// at the value of any parameter.
 func (s *Stmt) ClearBindings() error {
 	if err := s.c.brokenErr(); err != nil {
 		return err
@@ -908,6 +1065,11 @@ func (c *Conn) Interrupt() error {
 	}
 	sqlite3_interrupt(s.sp(), c.db)
 	putSideStack(s)
+	// SQLite does not wake a connection that waits for a lock.
+	select {
+	case c.st.interrupted <- struct{}{}:
+	default:
+	}
 	return nil
 }
 

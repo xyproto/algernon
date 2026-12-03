@@ -506,6 +506,7 @@ func getPageNormal(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr) u
 func getSafetyLevel(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr) uintptr
 func getWhitespace(a0 uintptr, a1 uintptr) uintptr
 func goAccess(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr) uintptr
+func goBusy(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func goCheckReservedLock(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func goClassify_block(a0 uintptr, a1 uintptr) uintptr
 func goClose(a0 uintptr, a1 uintptr) uintptr
@@ -571,6 +572,7 @@ func goWalHook(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr) uintp
 func goWritableCreate_block(a0 uintptr, a1 uintptr) uintptr
 func goWrite(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr) uintptr
 func go_attached(a0 uintptr, a1 uintptr) uintptr
+func go_busy_install(a0 uintptr, a1 uintptr)
 func go_busy_timeout(a0 uintptr, a1 uintptr) uintptr
 func go_classify(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func go_collate_failed(a0 uintptr, a1 uintptr)
@@ -582,6 +584,7 @@ func go_create_module(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr
 func go_create_window(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr, a5 uintptr) uintptr
 func go_init(a0 uintptr) uintptr
 func go_page_count(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
+func go_query_only(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func go_read_page(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr) uintptr
 func go_strdup(a0 uintptr, a1 uintptr) uintptr
 func go_vtab_error(a0 uintptr, a1 uintptr, a2 uintptr)
@@ -1982,6 +1985,7 @@ var missingNames = []string{}
 // Host callbacks the engine calls (implemented in Go):
 //   free ii>v
 //   host_access iiii>i
+//   host_busy iii>i
 //   host_check_reserved_lock iii>i
 //   host_chunk_size iii>v
 //   host_close ii>i

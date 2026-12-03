@@ -289,11 +289,33 @@ func arenaOf(sp uintptr) *arena {
 }
 
 // mappedSpans is the bytes of the spans mapped now, and spanMaps the spans
-// mapped so far.
+// mapped so far. mappedLarge is the bytes of the blocks mapped one by one
+// now (allocLarge), and mappedHigh the most of the two together (Memory).
 var (
 	mappedSpans atomic.Int64
 	spanMaps    atomic.Int64
+	mappedLarge atomic.Int64
+	mappedHigh  atomic.Int64
 )
+
+// noteMapped raises mappedHigh to what is mapped now, after a mapping.
+func noteMapped() {
+	now := mappedSpans.Load() + mappedLarge.Load()
+	for {
+		high := mappedHigh.Load()
+		if now <= high || mappedHigh.CompareAndSwap(high, now) {
+			return
+		}
+	}
+}
+
+// Memory is the memory of SQLite's heap: what its spans and the blocks mapped
+// one by one hold now, and the most they held since the process started.
+// The blocks freed in a span count until the span is unmapped.
+func Memory() (inUse, highWater int64) {
+	inUse = mappedSpans.Load() + mappedLarge.Load()
+	return inUse, max(mappedHigh.Load(), inUse)
+}
 
 // blockHeader is at the start of each block: its class plus one (0 for a
 // mapping of its own), a check word, and the length of a mapping or the
@@ -420,6 +442,7 @@ func (a *arena) newSpan(ci uint8) uintptr {
 	}
 	mappedSpans.Add(int64(spanBytes[ci]))
 	spanMaps.Add(1)
+	noteMapped()
 	sb := uintptr(m)
 	*spanAt(sb) = span{
 		fresh: sb + spanHeader,
@@ -459,6 +482,8 @@ func allocLarge(t uintptr) uintptr {
 	if err != nil {
 		return 0
 	}
+	mappedLarge.Add(int64(t))
+	noteMapped()
 	b := uintptr(m)
 	h := (*blockHeader)(at(b))
 	h.class = 0
@@ -477,7 +502,9 @@ func release(p uintptr) {
 	}
 	b := p - header
 	if h.class == 0 {
-		munmap(b, uintptr(h.size))
+		size := h.size // in the mapping
+		munmap(b, uintptr(size))
+		mappedLarge.Add(-int64(size))
 		return
 	}
 	ci := h.class - 1

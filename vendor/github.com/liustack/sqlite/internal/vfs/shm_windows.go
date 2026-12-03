@@ -144,6 +144,15 @@ var allocationGranularity = sync.OnceValue(func() int64 {
 // openShmHandle opens the -shm at path, as os_win's winHandleOpen: for
 // reading and writing, or for reading only when it cannot be written or
 // readOnly asks for it (readonly_shm=1).
+//
+// Unlike winHandleOpen, which has this as a TODO, it tries again when the
+// file is busy, as the open of the database and of the WAL does (retryIO).
+// Another program, such as a virus scanner or an indexer, has the -shm open
+// for a moment. One that lets nobody else write it would leave the -shm
+// read-only for every connection of the process, and so the database: the
+// open waits for it before it settles for reading only. And one that holds
+// the -shm while the last connection deletes it keeps the deleted file,
+// which Windows then lets nobody open, until it lets go.
 func openShmHandle(path string, readOnly bool) (h windows.Handle, ro bool, rc int) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -153,17 +162,24 @@ func openShmHandle(path string, readOnly bool) (h windows.Handle, ro bool, rc in
 		return windows.InvalidHandle, false, CantOpenIsDir
 	}
 	share := uint32(windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE)
-	if !readOnly {
-		h, err = windows.CreateFile(p, windows.GENERIC_READ|windows.GENERIC_WRITE, share, nil, windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	for cnt := 0; ; {
+		if !readOnly {
+			h, err = windows.CreateFile(p, windows.GENERIC_READ|windows.GENERIC_WRITE, share, nil, windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
+			if err == nil {
+				return h, false, OK
+			}
+			if err == windows.ERROR_SHARING_VIOLATION && retryIO(&cnt, err) {
+				continue
+			}
+		}
+		h, err = windows.CreateFile(p, windows.GENERIC_READ, share, nil, windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
 		if err == nil {
-			return h, false, OK
+			return h, true, OK
+		}
+		if !retryIO(&cnt, err) {
+			return windows.InvalidHandle, true, CantOpen
 		}
 	}
-	h, err = windows.CreateFile(p, windows.GENERIC_READ, share, nil, windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
-	if err != nil {
-		return windows.InvalidHandle, true, CantOpen
-	}
-	return h, true, OK
 }
 
 // sharedShmForTest makes every new node use the shared handle, as on a

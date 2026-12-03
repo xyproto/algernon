@@ -83,3 +83,7 @@ type brokenError struct{ cause string }
 
 func (e *brokenError) Error() string { return ErrBroken.Error() + ": " + e.cause }
 func (e *brokenError) Unwrap() error { return ErrBroken }
+
+// BreakForTest marks c broken, as a panic in a host callback that SQLite
+// went on after does. It is for the tests of the driver.
+func (c *Conn) BreakForTest(cause string) { poison(c.sp, cause) }

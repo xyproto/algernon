@@ -46,3 +46,18 @@ var Lock func(ctx context.Context, path string) (unlock func(), err error)
 // TryLock takes the driver's write lock of an attached file only if no one
 // holds it: ok is false when a writer does.
 var TryLock func(path string) (unlock func(), ok bool, err error)
+
+// Stats is how replication of a file stands, for sqlite.Stats: the last
+// TXID staged and the last uploaded, the bytes staged and not uploaded, and
+// the error of the last upload, "" once one succeeds.
+type Stats struct {
+	Staged, Uploaded uint64
+	Pending          int64
+	Err              string
+}
+
+// SetStats gives the driver the function it calls for the Stats of the
+// attached file path, from any goroutine, until the file is detached. The
+// function must return soon and take no lock a write holds. SetStats fails
+// when the file is not attached.
+var SetStats func(path string, stats func() Stats) error

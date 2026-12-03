@@ -23,7 +23,21 @@ import (
 const (
 	MinCompressionLength = 50
 	DefaultBufferSize    = 16 * 1024
+	// DefaultReadBufferSize is the bufio.Reader size used by NewConn and
+	// EnableReadBuffering.
+	DefaultReadBufferSize = 64 * 1024
+	// DefaultMaxAllowedPacket is the max_allowed_packet default of a MySQL 8.0 server.
+	DefaultMaxAllowedPacket = 64 << 20
+
+	// A payload of more than twice firstStepSize is read in two steps: this much first, then the rest.
+	firstStepSize = 256 * 1024
 )
+
+// ErrPacketTooLarge reports a payload over the connection's MaxAllowedPacket.
+// It wraps mysql.ErrBadConn because the refused payload is not drained, leaving
+// the stream desynced. Not fmt.Errorf: mysql.ErrorEqual needs ErrBadConn
+// reachable through Cause, which only pingcap/errors provides.
+var ErrPacketTooLarge = errors.WithMessage(mysql.ErrBadConn, "packet payload exceeds max allowed packet")
 
 // Conn is the base class to handle MySQL protocol.
 type Conn struct {
@@ -37,7 +51,14 @@ type Conn struct {
 	br     *bufio.Reader
 	reader io.Reader
 
+	// Buffered writer, enabled via EnableWriteBuffering.
+	bw *bufio.Writer
+
 	copyNBuf []byte
+
+	// MaxAllowedPacket bounds the reassembled payload of one logical packet; 0 or
+	// less means unlimited. Set it before the first read to cover the handshake.
+	MaxAllowedPacket int
 
 	header [4]byte
 
@@ -47,13 +68,23 @@ type Conn struct {
 
 	CompressedSequence uint8
 
+	// syncSequence is set after writing with compression and consumed by the
+	// next read, which first continues the packet sequence from the
+	// compressed sequence (see syncSequenceForRead).
+	syncSequence bool
+
+	// syncWriteSequence is the same for the other direction: set after reading
+	// with compression and consumed by the next write (see
+	// syncSequenceForWrite).
+	syncWriteSequence bool
+
 	compressedHeader [7]byte
 
 	compressedReader io.Reader
 }
 
 func NewConn(conn net.Conn) *Conn {
-	return NewBufferedConn(conn, 65536) // 64kb
+	return NewBufferedConn(conn, DefaultReadBufferSize)
 }
 
 func NewBufferedConn(conn net.Conn, bufferSize int) *Conn {
@@ -93,6 +124,68 @@ func NewTLSConnWithTimeout(conn net.Conn, readTimeout, writeTimeout time.Duratio
 	return c
 }
 
+// EnableReadBuffering wraps subsequent reads in a bufio.Reader of the given
+// size. Conns created via NewTLSConn start unbuffered because the peer may
+// still upgrade the transport to TLS during the handshake; call this once the
+// handshake completes, and only between packets. No-op if reads are already
+// buffered or bufferSize is not positive.
+func (c *Conn) EnableReadBuffering(bufferSize int) {
+	if c.br != nil || bufferSize <= 0 {
+		return
+	}
+	c.br = bufio.NewReaderSize(c, bufferSize)
+	c.reader = c.br
+}
+
+// connWriter adapts the deadline-setting write path to io.Writer so a
+// bufio.Writer can sit on top of it.
+type connWriter struct{ c *Conn }
+
+func (w connWriter) Write(b []byte) (int, error) {
+	return w.c.writeDirect(b)
+}
+
+// EnableWriteBuffering makes WritePacket accumulate packets in a buffer of the
+// given size instead of issuing one write(2) each. Buffered data reaches the
+// wire when the buffer fills, on Flush, or before any ReadPacket* call (so
+// request/response flows cannot deadlock). Callers that stream packets without
+// reading must Flush after each logical unit; Close does not flush. No-op if
+// already enabled or bufferSize is not positive.
+func (c *Conn) EnableWriteBuffering(bufferSize int) {
+	if c.bw != nil || bufferSize <= 0 {
+		return
+	}
+	c.bw = bufio.NewWriterSize(connWriter{c}, bufferSize)
+}
+
+// Flush writes any buffered packets to the underlying connection. It is a
+// no-op when write buffering is not enabled.
+func (c *Conn) Flush() error {
+	if c.bw == nil {
+		return nil
+	}
+	if err := c.bw.Flush(); err != nil {
+		return errors.Wrapf(mysql.ErrBadConn, "Flush failed. err %v", err)
+	}
+	return nil
+}
+
+// BufferedPacketSize returns the next complete uncompressed packet's payload
+// size, or -1 if reading it may require network I/O. It never fills the buffer
+// or consumes data, and must only be called by the owner of packet reads.
+// A maximum-length packet may have continuation packets, so it is not eligible.
+func (c *Conn) BufferedPacketSize() int {
+	if c.Compression != mysql.MYSQL_COMPRESS_NONE || c.br == nil || c.br.Buffered() < 4 {
+		return -1
+	}
+	header, _ := c.br.Peek(4)
+	size := int(uint32(header[0]) | uint32(header[1])<<8 | uint32(header[2])<<16)
+	if size == mysql.MaxPayloadLen || c.br.Buffered() < 4+size {
+		return -1
+	}
+	return size
+}
+
 func (c *Conn) ReadPacket() ([]byte, error) {
 	return c.ReadPacketReuseMem(nil)
 }
@@ -103,6 +196,10 @@ func (c *Conn) ReadPacketReuseMem(dst []byte) ([]byte, error) {
 	defer func() {
 		utils.BytesBufferPut(buf)
 	}()
+
+	// Sync before reading the first compressed header below, which advances
+	// CompressedSequence: the reply continues from the value our write left.
+	c.syncSequenceForRead()
 
 	// compressedReader is reset to nil after each WritePacket, so a nil reader here means
 	// we're at the start of a new compressed frame and need to read its header. While a
@@ -145,6 +242,10 @@ func (c *Conn) ReadPacketReuseMem(dst []byte) ([]byte, error) {
 
 // newCompressedPacketReader creates a new compressed packet reader.
 func (c *Conn) newCompressedPacketReader() (io.Reader, error) {
+	// The peer may be waiting on our buffered output before it sends more.
+	if err := c.Flush(); err != nil {
+		return nil, err
+	}
 	if c.readTimeout != 0 {
 		if err := c.SetReadDeadline(utils.Now().Add(c.readTimeout)); err != nil {
 			return nil, err
@@ -159,13 +260,17 @@ func (c *Conn) newCompressedPacketReader() (io.Reader, error) {
 		return nil, errors.Errorf("invalid compressed sequence %d != %d",
 			compressedSequence, c.CompressedSequence)
 	}
+	// Like the packet sequence, the compressed sequence is shared by both
+	// directions within a command: the next frame, read or written, uses the
+	// following number.
+	c.CompressedSequence++
 
 	compressedLength := int(uint32(c.compressedHeader[0]) | uint32(c.compressedHeader[1])<<8 | uint32(c.compressedHeader[2])<<16)
 	uncompressedLength := int(uint32(c.compressedHeader[4]) | uint32(c.compressedHeader[5])<<8 | uint32(c.compressedHeader[6])<<16)
 
 	// Always bound reads to this frame's payload (compressedLength bytes on the wire).
-	// copyN relies on hitting EOF at the frame boundary to advance CompressedSequence
-	// and move on to the next compressed packet.
+	// copyN relies on hitting EOF at the frame boundary to move on to the next
+	// compressed packet.
 	limitedReader := io.LimitReader(c.reader, int64(compressedLength))
 	if uncompressedLength > 0 {
 		switch c.Compression {
@@ -202,8 +307,11 @@ func (c *Conn) copyN(dst io.Writer, n int64) (int64, error) {
 		buf := c.copyNBuf[:bcap]
 
 		// Call ReadAtLeast with the currentPacketReader as it may change on every iteration
-		// of this loop.
-		if c.readTimeout != 0 {
+		// of this loop. A complete uncompressed chunk already in bufio cannot
+		// block on the connection. Otherwise keep one deadline for the entire
+		// ReadAtLeast, including partial reads; refreshing on every underlying
+		// Read would let a slow peer extend the timeout indefinitely.
+		if c.readTimeout != 0 && (c.Compression != mysql.MYSQL_COMPRESS_NONE || c.br == nil || c.br.Buffered() < bcap) {
 			if err := c.SetReadDeadline(utils.Now().Add(c.readTimeout)); err != nil {
 				return written, err
 			}
@@ -219,9 +327,8 @@ func (c *Conn) copyN(dst io.Writer, n int64) (int64, error) {
 		if c.Compression != mysql.MYSQL_COMPRESS_NONE &&
 			(goErrors.Is(err, io.ErrUnexpectedEOF) || goErrors.Is(err, io.EOF)) {
 			// we have read to EOF and read an incomplete uncompressed packet
-			// so advance the compressed sequence number and reset the compressed reader
-			// to get the remaining unread uncompressed bytes from the next compressed packet.
-			c.CompressedSequence++
+			// so reset the compressed reader to get the remaining unread
+			// uncompressed bytes from the next compressed packet.
 			if c.compressedReader, err = c.newCompressedPacketReader(); err != nil {
 				return written, errors.Trace(err)
 			}
@@ -242,54 +349,101 @@ func (c *Conn) copyN(dst io.Writer, n int64) (int64, error) {
 	return written, nil
 }
 
+// ReadPacketTo reads one logical packet into w, reassembling the continuations
+// MySQL uses for payloads of MaxPayloadLen (16MiB) or more. MaxAllowedPacket, if
+// set, is checked against each declared length before that payload is read or
+// the buffer is grown for it, so refusing one costs a header and nothing else.
 func (c *Conn) ReadPacketTo(w io.Writer) error {
+	c.syncSequenceForRead()
+	if c.Compression != mysql.MYSQL_COMPRESS_NONE {
+		// Packets read back to back keep their own sequence; the switch to
+		// the compressed sequence happens once, before the next write.
+		c.syncWriteSequence = true
+	}
+
+	// The peer may be waiting on our buffered output before it sends more.
+	if err := c.Flush(); err != nil {
+		return err
+	}
+
 	b := utils.BytesBufferGet()
 	defer func() {
 		utils.BytesBufferPut(b)
 	}()
 
-	// packets that come in a compressed packet may be partial
-	// so use the copyN function to read the packet header into a
-	// buffer, since copyN is capable of getting the next compressed
-	// packet and updating the Conn state with a new compressedReader.
-	if _, err := c.copyN(b, 4); err != nil {
-		return errors.Wrapf(mysql.ErrBadConn, "io.ReadFull(header) failed. err %v", err)
+	// int64 because enough 16MiB continuations would wrap a 32-bit int.
+	var payload int64
+
+	for {
+		// packets that come in a compressed packet may be partial
+		// so use the copyN function to read the packet header into a
+		// buffer, since copyN is capable of getting the next compressed
+		// packet and updating the Conn state with a new compressedReader.
+		b.Reset()
+		if _, err := c.copyN(b, 4); err != nil {
+			return errors.Wrapf(mysql.ErrBadConn, "io.ReadFull(header) failed. err %v", err)
+		}
+		// copy was successful so copy the 4 bytes from the buffer to the header
+		copy(c.header[:4], b.Bytes()[:4])
+
+		length := int(uint32(c.header[0]) | uint32(c.header[1])<<8 | uint32(c.header[2])<<16)
+		sequence := c.header[3]
+
+		if sequence != c.Sequence {
+			// A mismatched sequence leaves the stream desynced beyond recovery, so the
+			// connection is unusable: report it as bad, like the read failures above, so
+			// callers discard it instead of retrying on it.
+			return errors.Wrapf(mysql.ErrBadConn, "invalid sequence %d != %d", sequence, c.Sequence)
+		}
+
+		c.Sequence++
+
+		payload += int64(length)
+		if c.MaxAllowedPacket > 0 && payload > int64(c.MaxAllowedPacket) {
+			return errors.Wrapf(ErrPacketTooLarge, "%d bytes declared, limit %d", payload, c.MaxAllowedPacket)
+		}
+
+		remaining := length
+		if buf, ok := w.(*bytes.Buffer); ok {
+			// Allocate the buffer with expected length directly instead of call `grow` and migrate data many times.
+			// But the length is what the peer announced, and it may never send that much, so a long payload is read in
+			// two steps: the buffer is grown for the second only once the first has arrived. (Growing a bytes.Buffer by
+			// less than its size doubles it, so a payload of up to twice the first step stays one step.)
+			if remaining > 2*firstStepSize {
+				buf.Grow(firstStepSize)
+				if err := c.copyPayload(w, firstStepSize); err != nil {
+					return err
+				}
+				remaining -= firstStepSize
+			}
+			buf.Grow(remaining)
+		}
+
+		if err := c.copyPayload(w, remaining); err != nil {
+			return err
+		}
+
+		// Only a full-length packet is continued.
+		if length < mysql.MaxPayloadLen {
+			return nil
+		}
 	}
-	// copy was successful so copy the 4 bytes from the buffer to the header
-	copy(c.header[:4], b.Bytes()[:4])
+}
 
-	length := int(uint32(c.header[0]) | uint32(c.header[1])<<8 | uint32(c.header[2])<<16)
-	sequence := c.header[3]
-
-	if sequence != c.Sequence {
-		return errors.Errorf("invalid sequence %d != %d", sequence, c.Sequence)
+// copyPayload copies the next n bytes of a packet's payload to w.
+func (c *Conn) copyPayload(w io.Writer, n int) error {
+	if copied, err := c.copyN(w, int64(n)); err != nil {
+		return errors.Wrapf(mysql.ErrBadConn, "io.CopyN failed. err %v, copied %v, expected %v", err, copied, n)
+	} else if copied != int64(n) {
+		return errors.Wrapf(mysql.ErrBadConn, "io.CopyN failed(n != int64(length)). %v bytes copied, while %v expected", copied, n)
 	}
-
-	c.Sequence++
-
-	if buf, ok := w.(*bytes.Buffer); ok {
-		// Allocate the buffer with expected length directly instead of call `grow` and migrate data many times.
-		buf.Grow(length)
-	}
-
-	if n, err := c.copyN(w, int64(length)); err != nil {
-		return errors.Wrapf(mysql.ErrBadConn, "io.CopyN failed. err %v, copied %v, expected %v", err, n, length)
-	} else if n != int64(length) {
-		return errors.Wrapf(mysql.ErrBadConn, "io.CopyN failed(n != int64(length)). %v bytes copied, while %v expected", n, length)
-	}
-	if length < mysql.MaxPayloadLen {
-		return nil
-	}
-
-	if err := c.ReadPacketTo(w); err != nil {
-		return errors.Wrap(err, "ReadPacketTo failed")
-	}
-
 	return nil
 }
 
 // WritePacket data already has 4 bytes header will modify data in-place
 func (c *Conn) WritePacket(data []byte) error {
+	c.syncSequenceForWrite()
+
 	length := len(data) - 4
 
 	for length >= mysql.MaxPayloadLen {
@@ -299,7 +453,7 @@ func (c *Conn) WritePacket(data []byte) error {
 
 		data[3] = c.Sequence
 
-		if n, err := c.writeWithTimeout(data[:4+mysql.MaxPayloadLen]); err != nil {
+		if n, err := c.writePacketData(data[:4+mysql.MaxPayloadLen]); err != nil {
 			return errors.Wrapf(mysql.ErrBadConn,
 				"Write(payload portion) failed. err %v", err)
 		} else if n != (4 + mysql.MaxPayloadLen) {
@@ -341,10 +495,59 @@ func (c *Conn) WritePacket(data []byte) error {
 	}
 
 	c.Sequence++
+	if c.Compression != mysql.MYSQL_COMPRESS_NONE {
+		// Packets written back to back keep their own sequence; the switch to
+		// the compressed sequence happens once, before the next read.
+		c.syncSequence = true
+	}
 	return nil
 }
 
+// syncSequenceForRead runs at the write-to-read boundary. With compression,
+// the peer continues the packet sequence from the compressed sequence once it
+// has read our packets (net_flush in MySQL's sql-common/net_serv.cc does the
+// same on its side). The two only differ when a packet was split over several
+// compressed packets. go-sql-driver/mysql's syncSequence does the same.
+func (c *Conn) syncSequenceForRead() {
+	if c.syncSequence {
+		c.Sequence = c.CompressedSequence
+		c.syncSequence = false
+	}
+}
+
+// syncSequenceForWrite runs at the read-to-write boundary, the mirror of
+// syncSequenceForRead: once the peer has flushed the compressed packets we
+// just read, it expects our next packet to continue from the compressed
+// sequence. The two differ when a packet read was split over several
+// compressed packets, e.g. an incompressible packet of 16MB or more.
+func (c *Conn) syncSequenceForWrite() {
+	if c.syncWriteSequence {
+		c.Sequence = c.CompressedSequence
+		c.syncWriteSequence = false
+	}
+}
+
+// writePacketData writes b, which holds one or more complete packets, either
+// as is or wrapped in compressed packets.
+func (c *Conn) writePacketData(b []byte) (int, error) {
+	switch c.Compression {
+	case mysql.MYSQL_COMPRESS_NONE:
+		return c.writeWithTimeout(b)
+	case mysql.MYSQL_COMPRESS_ZLIB, mysql.MYSQL_COMPRESS_ZSTD:
+		return c.writeCompressed(b)
+	default:
+		return 0, errors.Wrapf(mysql.ErrBadConn, "Write failed. Unsuppored compression algorithm set")
+	}
+}
+
 func (c *Conn) writeWithTimeout(b []byte) (n int, err error) {
+	if c.bw != nil {
+		return c.bw.Write(b)
+	}
+	return c.writeDirect(b)
+}
+
+func (c *Conn) writeDirect(b []byte) (n int, err error) {
 	if c.writeTimeout != 0 {
 		if err := c.SetWriteDeadline(utils.Now().Add(c.writeTimeout)); err != nil {
 			return n, err
@@ -354,7 +557,27 @@ func (c *Conn) writeWithTimeout(b []byte) (n int, err error) {
 	return c.Write(b)
 }
 
+// writeCompressed sends data in compressed packets. A compressed packet can
+// carry at most mysql.MaxPayloadLen bytes, so larger data, such as a packet
+// of 16MB or more, is split over several of them.
 func (c *Conn) writeCompressed(data []byte) (n int, err error) {
+	for len(data) > 0 {
+		chunk := data
+		if len(chunk) > mysql.MaxPayloadLen {
+			chunk = chunk[:mysql.MaxPayloadLen]
+		}
+		if err = c.writeCompressedPacket(chunk); err != nil {
+			return n, err
+		}
+		n += len(chunk)
+		data = data[len(chunk):]
+	}
+	return n, nil
+}
+
+// writeCompressedPacket sends data, at most mysql.MaxPayloadLen bytes, as a
+// single compressed packet.
+func (c *Conn) writeCompressedPacket(data []byte) (err error) {
 	var (
 		compressedLength, uncompressedLength int
 		payload                              *bytes.Buffer
@@ -372,27 +595,33 @@ func (c *Conn) writeCompressed(data []byte) (n int, err error) {
 		case mysql.MYSQL_COMPRESS_ZSTD:
 			w, err = zstd.NewWriter(payload)
 		default:
-			return 0, errors.Wrapf(mysql.ErrBadConn, "Write failed. Unsuppored compression algorithm set")
+			return errors.Wrapf(mysql.ErrBadConn, "Write failed. Unsuppored compression algorithm set")
 		}
 		if err != nil {
-			return 0, err
+			return err
 		}
 
-		uncompressedLength = len(data)
-		if n, err = w.Write(data); err != nil {
+		if _, err = w.Write(data); err != nil {
 			_ = w.Close()
-			return 0, err
+			return err
 		}
 		if err = w.Close(); err != nil {
-			return 0, err
+			return err
 		}
 
-		compressedLength = payload.Len()
-	} else {
+		if payload.Len() < len(data) {
+			uncompressedLength = len(data)
+			compressedLength = payload.Len()
+		} else {
+			// Compression did not help, and the compressed length might not
+			// even fit in the header: send the data uncompressed.
+			payload = nil
+		}
+	}
+	if payload == nil {
 		compressedLength = len(data)
 	}
 
-	c.CompressedSequence = 0
 	// write the compressed packet header
 	compressedPacket := utils.BytesBufferGet()
 	defer utils.BytesBufferPut(compressedPacket)
@@ -405,24 +634,20 @@ func (c *Conn) writeCompressed(data []byte) (n int, err error) {
 	compressedHeader[5] = byte(uncompressedLength >> 8)
 	compressedHeader[6] = byte(uncompressedLength >> 16)
 	if _, err = compressedPacket.Write(compressedHeader[:]); err != nil {
-		return 0, err
+		return err
 	}
 	c.CompressedSequence++
 
 	if payload != nil {
 		_, err = compressedPacket.Write(payload.Bytes())
 	} else {
-		n, err = compressedPacket.Write(data)
+		_, err = compressedPacket.Write(data)
 	}
-
 	if err != nil {
-		return 0, err
+		return err
 	}
-	if _, err = c.writeWithTimeout(compressedPacket.Bytes()); err != nil {
-		return 0, err
-	}
-
-	return n, nil
+	_, err = c.writeWithTimeout(compressedPacket.Bytes())
+	return err
 }
 
 // WriteClearAuthPacket Client clear text authentication packet
@@ -500,6 +725,9 @@ func (c *Conn) WriteAuthSwitchPacket(authData []byte, addNUL bool) error {
 
 func (c *Conn) ResetSequence() {
 	c.Sequence = 0
+	c.CompressedSequence = 0
+	c.syncSequence = false
+	c.syncWriteSequence = false
 }
 
 func (c *Conn) Close() error {

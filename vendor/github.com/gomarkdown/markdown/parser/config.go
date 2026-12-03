@@ -78,7 +78,8 @@ const CommonMarkExtensions = Tables | Strikethrough | Autolink | AutoHeadingIDs
 // CommonMark 0.31.2 spec plus the given extensions, of which those in
 // CommonMarkExtensions apply and the rest are ignored:
 //
-//   - Tables: pipe tables, which can interrupt a paragraph.
+//   - Tables: pipe tables, which can interrupt a paragraph if they have a header.
+//     Adjacent pipes make an empty cell, not a cell spanning columns.
 //   - Strikethrough: ~~text~~.
 //   - Autolink: bare http://, https://, ftp:// and mailto: URLs become links.
 //     Trailing punctuation and unbalanced closing parentheses or brackets

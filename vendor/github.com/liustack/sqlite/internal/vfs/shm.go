@@ -54,12 +54,14 @@ type shmNode struct {
 	armed  atomic.Bool  // timer is set to run
 	closed bool         // the descriptor is closed: the timer does nothing
 	// alone says the process took the DMS lock for writing after a sync of
-	// the WAL failed, and keeps it: see wal_unix.go. The -shm is emptied as
-	// the node closes.
+	// the WAL or of the database failed, and keeps it: see wal_unix.go. The
+	// -shm is emptied as the node closes.
 	alone bool
-	// stopped says a sync of the WAL failed: the process no longer writes
-	// the database. See copies.
-	stopped bool
+	// stopped says a sync of the WAL or of the database failed: the
+	// process no longer reads or writes the database through the index.
+	// See copies and stopWAL. It is set under mu, or at once by a failed
+	// sync of the database, and read without mu by ReadAt.
+	stopped atomic.Bool
 	// excl says a File of the process holds EXCLUSIVE on the database. It is
 	// then the only connection of any process, and SQLite takes no slot for
 	// its checkpoints: the one it makes as it closes, and those under a
@@ -659,7 +661,7 @@ func (node *shmNode) exclusive(held bool) {
 func (node *shmNode) copies() bool {
 	node.mu.Lock()
 	defer node.mu.Unlock()
-	if node.stopped {
+	if node.stopped.Load() {
 		return false
 	}
 	node.noteCkpt()
