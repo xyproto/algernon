@@ -23,6 +23,7 @@ type commonMarkDelimiter struct {
 	token       *commonMarkToken
 	char        byte
 	length      int
+	runLength   int // length of the whole run; unlike length, it doesn't shrink as delimiters are used
 	open, close bool
 	prev, next  *commonMarkDelimiter
 }
@@ -105,7 +106,7 @@ func commonMarkEmphasis(bottom *commonMarkDelimiter, last **commonMarkDelimiter)
 		if closer.open {
 			both = 1
 		}
-		floor := floors[kind][closer.length%3][both]
+		floor := floors[kind][closer.runLength%3][both]
 		if floor == nil {
 			floor = bottom
 		}
@@ -114,13 +115,13 @@ func commonMarkEmphasis(bottom *commonMarkDelimiter, last **commonMarkDelimiter)
 			// strikethrough delimiters are always two tildes, so the rule of
 			// three doesn't apply to them
 			if opener.char == closer.char && opener.open && (closer.char == '~' ||
-				!((opener.close || closer.open) && (opener.length+closer.length)%3 == 0 && (opener.length%3 != 0 || closer.length%3 != 0))) {
+				!((opener.close || closer.open) && (opener.runLength+closer.runLength)%3 == 0 && (opener.runLength%3 != 0 || closer.runLength%3 != 0))) {
 				break
 			}
 			opener = opener.prev
 		}
 		if opener == nil || opener == floor || opener == bottom {
-			floors[kind][closer.length%3][both] = closer.prev
+			floors[kind][closer.runLength%3][both] = closer.prev
 			next := closer.next
 			if !closer.open {
 				commonMarkRemoveDelimiter(closer, last)
@@ -233,7 +234,7 @@ func (p *Parser) commonMarkInline(parent ast.Node, data []byte) {
 				token := appendNode(newTextNode(data[i:end]))
 				if end-i == 2 {
 					open, close := commonMarkFlanking(data, i, end)
-					d := &commonMarkDelimiter{token: token, char: c, length: 2, open: open, close: close, prev: lastDelimiter}
+					d := &commonMarkDelimiter{token: token, char: c, length: 2, runLength: 2, open: open, close: close, prev: lastDelimiter}
 					if lastDelimiter != nil {
 						lastDelimiter.next = d
 					}
@@ -246,7 +247,7 @@ func (p *Parser) commonMarkInline(parent ast.Node, data []byte) {
 			end := textutil.SkipChar(data, i, c)
 			token := appendNode(newTextNode(data[i:end]))
 			open, close := commonMarkFlanking(data, i, end)
-			d := &commonMarkDelimiter{token: token, char: c, length: end - i, open: open, close: close, prev: lastDelimiter}
+			d := &commonMarkDelimiter{token: token, char: c, length: end - i, runLength: end - i, open: open, close: close, prev: lastDelimiter}
 			if lastDelimiter != nil {
 				lastDelimiter.next = d
 			}

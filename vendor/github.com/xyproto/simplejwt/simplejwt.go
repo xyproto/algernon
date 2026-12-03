@@ -110,7 +110,7 @@ func Validate(token string) (Payload, error) {
 // SimpleGenerate takes a payload subject and the number of seconds forward in time the generated token should be valid for.
 // A string is returns that is either empty (if there were errors), or contains the generated JWT token.
 func SimpleGenerate(subject string, seconds int) string {
-	token, err := Generate(Payload{subject, time.Now().AddDate(0, 0, seconds)}, nil)
+	token, err := Generate(Payload{subject, time.Now().Add(time.Duration(seconds) * time.Second)}, nil)
 	if err != nil {
 		return ""
 	}

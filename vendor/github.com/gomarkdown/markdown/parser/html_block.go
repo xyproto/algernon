@@ -281,6 +281,10 @@ func (p *Parser) htmlComment(data []byte, doRender bool) int {
 // line is blank. It adds the block, without trailing newlines, if doRender
 // is set, and returns the size including the blank rest of the line, or 0.
 func (p *Parser) htmlBlockBeforeBlank(data []byte, i int, doRender bool) int {
+	if i == len(data) {
+		// the block ends the input and there is no final newline
+		return p.emitHTMLBlock(data, i, doRender)
+	}
 	j := IsEmpty(data[i:])
 	if j == 0 {
 		return 0
@@ -334,6 +338,10 @@ func (p *Parser) htmlFindEnd(tag string, data []byte) int {
 		return 0
 	}
 	i := len(closetag)
+	if i == len(data) {
+		// the closing tag ends the input and there is no final newline
+		return i
+	}
 
 	// check that the rest of the line is blank
 	skip := IsEmpty(data[i:])
