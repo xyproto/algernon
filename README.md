@@ -25,7 +25,7 @@ Pull requests are welcome.
 Quick installation
 ------------------
 
-Requires Go 1.26 or later.
+Requires Go 1.27 or later.
 
     go install github.com/xyproto/algernon@latest
 
