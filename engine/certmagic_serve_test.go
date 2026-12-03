@@ -60,6 +60,17 @@ func TestCertMagicServesWhileCertificatesFail(t *testing.T) {
 		t.Errorf("got %d %q, want a redirect to https://other.example/a?b=c", resp.StatusCode, resp.Header.Get("Location"))
 	}
 
+	req, _ = http.NewRequest(http.MethodGet, "http://"+httpAddr+"/a?b=c", nil)
+	req.Host = "attacker.example"
+	resp, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Location") != "" {
+		t.Errorf("got %d %q for an unmanaged host, want 404 without a redirect", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
 	// There is no certificate yet, but the HTTPS listener must be up
 	conn, err := net.DialTimeout("tcp", httpsAddr, 2*time.Second)
 	if err != nil {
