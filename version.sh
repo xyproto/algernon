@@ -6,7 +6,7 @@
 #
 
 # The current version goes here, as the default value
-VERSION=${1:-'1.18.0'}
+VERSION=${1:-'1.18.1'}
 
 if [ -z "$1" ]; then
   echo "The current version is $VERSION, pass the new version as the first argument if you wish to change it"
