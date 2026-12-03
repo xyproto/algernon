@@ -394,6 +394,23 @@ func (ac *Config) Serve(handler http.Handler, done, ready chan bool) error {
 	return nil // Done serving
 }
 
+func (ac *Config) managedCertMagicDomain(host string) (string, bool) {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for _, domain := range ac.serve.certMagicDomains {
+		d := strings.TrimSuffix(strings.ToLower(domain), ".")
+		if d == host {
+			return domain, true
+		}
+		if strings.HasPrefix(d, "*.") && strings.HasSuffix(host, d[1:]) {
+			return host, true
+		}
+	}
+	return "", false
+}
+
 // serveCertMagic serves HTTPS on port 443 and redirects HTTP on port 80 to
 // HTTPS, for all CertMagic domains. Unlike certmagic.HTTPS, it starts serving
 // right away and obtains the certificates in the background, so that a domain
@@ -419,12 +436,13 @@ func (ac *Config) serveCertMagic(handler http.Handler) error {
 
 	// Answer the HTTP challenge, and redirect everything else to HTTPS
 	var redirectHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		host := req.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
+		domain, ok := ac.managedCertMagicDomain(req.Host)
+		if !ok {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
 		}
 		w.Header().Set("Connection", "close")
-		http.Redirect(w, req, "https://"+host+req.URL.RequestURI(), http.StatusMovedPermanently)
+		http.Redirect(w, req, "https://"+domain+req.URL.RequestURI(), http.StatusMovedPermanently)
 	})
 	if len(cfg.Issuers) > 0 {
 		if am, ok := cfg.Issuers[0].(*certmagic.ACMEIssuer); ok {
@@ -441,7 +459,7 @@ func (ac *Config) serveCertMagic(handler http.Handler) error {
 		IdleTimeout:       5 * time.Second,
 	}
 	httpsServer := &http.Server{
-		Handler:           handler,
+		Handler:           ac.guardHandler(handler),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      2 * time.Minute,
