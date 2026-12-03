@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -19,6 +21,7 @@ import (
 	sqlite "github.com/xyproto/permissionsqlite_noc"
 	"github.com/xyproto/pinterface/v2"
 	postgres "github.com/xyproto/pstore"
+	"github.com/xyproto/simplejwt"
 	"github.com/xyproto/simpleredis/v2"
 )
 
@@ -350,6 +353,11 @@ func (ac *Config) loadServerSettingsFunctions(L *lua.LState, filename string) {
 	// the userstate has been instantiated.
 	L.SetGlobal("SetCookieSecret", L.NewFunction(func(L *lua.LState) int {
 		ac.cookieSecret = L.ToString(1)
+		if ac.cookieSecret != "" && ac.perm != nil {
+			if userstate := ac.perm.UserState(); userstate != nil {
+				userstate.SetCookieSecret(ac.cookieSecret)
+			}
+		}
 		return 0 // number of results
 	}))
 
@@ -626,5 +634,51 @@ func (ac *Config) DatabaseBackend() (pinterface.IPermissions, error) {
 		perm.Clear()
 	}
 
+	if perm != nil {
+		if ac.cookieSecret == "" {
+			ac.cookieSecret = loadOrCreateCookieSecret(perm)
+		}
+		if userstate := perm.UserState(); userstate != nil {
+			userstate.SetCookieSecret(ac.cookieSecret)
+		}
+		simplejwt.SetSecret(ac.cookieSecret)
+	}
+
 	return perm, nil
+}
+
+func loadOrCreateCookieSecret(perm pinterface.IPermissions) string {
+	userstate := perm.UserState()
+	if userstate == nil {
+		return randomCookieSecret()
+	}
+	creator := userstate.Creator()
+	if creator == nil {
+		return randomCookieSecret()
+	}
+	kv, err := creator.NewKeyValue("algernon_config")
+	if err != nil {
+		logrus.Warnf("Could not open the stored cookie secret: %v", err)
+		return randomCookieSecret()
+	}
+	if secret, err := kv.Get("cookie_secret"); err == nil && secret != "" {
+		return secret
+	}
+	secret := randomCookieSecret()
+	if err := kv.Set("cookie_secret", secret); err != nil {
+		logrus.Warnf("Could not store the cookie secret: %v", err)
+		return secret
+	}
+	if stored, err := kv.Get("cookie_secret"); err == nil && stored != "" {
+		return stored
+	}
+	return secret
+}
+
+func randomCookieSecret() string {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		logrus.Fatalf("Could not generate a cookie secret: %v", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(secret)
 }
