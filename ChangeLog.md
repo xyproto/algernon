@@ -1,5 +1,14 @@
 # Changelog
 
+Changes from 1.18.0 to 1.18.1
+=============================
+
+* Fix typos and improve documentation and comments (thanks @deining).
+* Security: Generate better default cookie and JWT secrets (thanks @tikipiya).
+* Security: Serve ACME/CertMagic through the guarded request handler (thanks @tikipya).
+* Update documentation.
+* Update dependencies.
+
 Changes from 1.17.15 to 1.18.0
 ==============================
 
