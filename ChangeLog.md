@@ -1,5 +1,17 @@
 # Changelog
 
+Changes from 1.18.1 to 1.19.0
+=============================
+
+The new cookie hardening can mean that some webpages running Algernon may log out users and require them to log in again.
+
+* security: Use crypto/rand when generating secrets + harden cookies.
+* security: Validate Host header for domain directories and redirects.
+* Update dependencies.
+* Update documentation.
+
+Thanks to @tikipiya and @Boring206 for security reports.
+
 Changes from 1.18.0 to 1.18.1
 =============================
 
