@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/sirupsen/logrus"
+	"github.com/xyproto/algernon/utils"
 	lua "github.com/xyproto/gopher-lua"
 	"github.com/xyproto/pinterface/v2"
 )
@@ -293,7 +294,9 @@ func Load(w http.ResponseWriter, req *http.Request, L *lua.LState, userstate pin
 		}
 		ss.delete(username)
 		// Log the user in via the standard session mechanism
-		if loginErr := userstate.Login(w, username); loginErr != nil {
+		loginErr := userstate.Login(w, username)
+		utils.HardenCookie(w, req, "user")
+		if loginErr != nil {
 			logrus.Error("WebAuthn login session: ", loginErr)
 			L.Push(lua.LBool(false))
 			return 1 // number of results

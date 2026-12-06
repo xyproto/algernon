@@ -2,15 +2,54 @@
 package users
 
 import (
+	"crypto/rand"
+	"errors"
 	"net/http"
 	"slices"
+	"sync/atomic"
 
 	"github.com/sirupsen/logrus"
 	"github.com/xyproto/algernon/lua/convert"
+	"github.com/xyproto/algernon/utils"
 	lua "github.com/xyproto/gopher-lua"
 	"github.com/xyproto/pinterface/v2"
 	"github.com/xyproto/simplejwt"
 )
+
+const maxConfirmationCodeLength = 100
+
+var minConfirmationCodeLength atomic.Int64
+
+func init() {
+	minConfirmationCodeLength.Store(20)
+}
+
+func randomLetters(n int) string {
+	const letters = "abcdefghijklmnopqrstuvwxyz"
+	const limit = 256 - 256%len(letters)
+	b := make([]byte, n)
+	var buf [1]byte
+	for i := range b {
+		for {
+			rand.Read(buf[:])
+			if int(buf[0]) < limit {
+				b[i] = letters[int(buf[0])%len(letters)]
+				break
+			}
+		}
+	}
+	return string(b)
+}
+
+func generateUniqueConfirmationCode(userstate pinterface.IUserState) (string, error) {
+	start := int(minConfirmationCodeLength.Load())
+	for length := start; length <= max(start, maxConfirmationCodeLength); length++ {
+		if code := randomLetters(length); !userstate.AlreadyHasConfirmationCode(code) {
+			return code, nil
+		}
+	}
+	return "", errors.New("too many generated confirmation codes are not unique")
+}
 
 // Load makes functions related to users and permissions available to Lua scripts
 func Load(w http.ResponseWriter, req *http.Request, L *lua.LState, userstate pinterface.IUserState) {
@@ -138,7 +177,9 @@ func Load(w http.ResponseWriter, req *http.Request, L *lua.LState, userstate pin
 	// Takes a username
 	L.SetGlobal("SetUsernameCookie", L.NewFunction(func(L *lua.LState) int {
 		username := L.ToString(1)
-		L.Push(lua.LBool(nil == userstate.SetUsernameCookie(w, username)))
+		err := userstate.SetUsernameCookie(w, username)
+		utils.HardenCookie(w, req, "user")
+		L.Push(lua.LBool(err == nil))
 		return 1 // number of results
 	}))
 
@@ -299,7 +340,9 @@ func Load(w http.ResponseWriter, req *http.Request, L *lua.LState, userstate pin
 	// Takes a username
 	L.SetGlobal("Login", L.NewFunction(func(L *lua.LState) int {
 		username := L.ToString(1)
-		L.Push(lua.LBool(nil == userstate.Login(w, username)))
+		err := userstate.Login(w, username)
+		utils.HardenCookie(w, req, "user")
+		L.Push(lua.LBool(err == nil))
 		return 1 // number of results
 	}))
 
@@ -437,13 +480,16 @@ func Load(w http.ResponseWriter, req *http.Request, L *lua.LState, userstate pin
 	L.SetGlobal("SetMinimumConfirmationCodeLength", L.NewFunction(func(L *lua.LState) int {
 		length := int(L.ToNumber(1))
 		userstate.SetMinimumConfirmationCodeLength(length)
+		if length > 0 {
+			minConfirmationCodeLength.Store(int64(length))
+		}
 		return 0 // number of results
 	}))
 
 	// Generates and returns a unique confirmation code, or an empty string
 	// Takes no parameters
 	L.SetGlobal("GenerateUniqueConfirmationCode", L.NewFunction(func(L *lua.LState) int {
-		confirmationCode, err := userstate.GenerateUniqueConfirmationCode()
+		confirmationCode, err := generateUniqueConfirmationCode(userstate)
 		var result lua.LString
 		if err != nil {
 			result = lua.LString("")

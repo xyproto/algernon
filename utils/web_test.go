@@ -1,8 +1,10 @@
 package utils
 
 import (
+	"crypto/tls"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -162,6 +164,39 @@ func TestHostPortToURL(t *testing.T) {
 		got := HostPortToURL(tt.addr)
 		if got != tt.want {
 			t.Errorf("HostPortToURL(%q) = %q, want %q", tt.addr, got, tt.want)
+		}
+	}
+}
+
+func TestHardenCookie(t *testing.T) {
+	for _, useTLS := range []bool{false, true} {
+		req := httptest.NewRequest("GET", "/", nil)
+		if useTLS {
+			req.TLS = &tls.ConnectionState{}
+		}
+		w := httptest.NewRecorder()
+		http.SetCookie(w, &http.Cookie{Name: "user", Value: "YWxpY2U=|1796538995|6fc0fe07", Path: "/", HttpOnly: true})
+		http.SetCookie(w, &http.Cookie{Name: "other", Value: "x"})
+		HardenCookie(w, req, "user")
+		values := w.Header().Values("Set-Cookie")
+		if len(values) != 2 {
+			t.Fatalf("got %d Set-Cookie headers, want 2", len(values))
+		}
+		c, err := http.ParseSetCookie(values[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Name != "user" || c.Value != "YWxpY2U=|1796538995|6fc0fe07" || !c.HttpOnly || c.Path != "/" {
+			t.Errorf("cookie changed unexpectedly: %s", values[0])
+		}
+		if c.Secure != useTLS {
+			t.Errorf("Secure = %v with TLS = %v: %s", c.Secure, useTLS, values[0])
+		}
+		if c.SameSite != http.SameSiteLaxMode {
+			t.Errorf("SameSite not set to Lax: %s", values[0])
+		}
+		if values[1] != "other=x" {
+			t.Errorf("unrelated cookie changed: %s", values[1])
 		}
 	}
 }

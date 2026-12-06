@@ -122,3 +122,25 @@ func HostPortToURL(addr string) string {
 	}
 	return net.JoinHostPort(host, port)
 }
+
+func HardenCookie(w http.ResponseWriter, req *http.Request, name string) {
+	h := w.Header()
+	values := h.Values("Set-Cookie")
+	if len(values) == 0 {
+		return
+	}
+	secure := req.TLS != nil || strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https")
+	h.Del("Set-Cookie")
+	for _, v := range values {
+		if c, err := http.ParseSetCookie(v); err == nil && c.Name == name {
+			c.Secure = c.Secure || secure
+			if c.SameSite == 0 || c.SameSite == http.SameSiteDefaultMode {
+				c.SameSite = http.SameSiteLaxMode
+			}
+			if s := c.String(); s != "" {
+				v = s
+			}
+		}
+		h.Add("Set-Cookie", v)
+	}
+}
