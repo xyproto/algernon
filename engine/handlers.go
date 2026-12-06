@@ -507,6 +507,19 @@ func (ac *Config) ServerHeaders(w http.ResponseWriter) {
 	// w.Header().Set("X-Powered-By", name+"/"+version)
 }
 
+func domainDirectory(domain string) (string, bool) {
+	domain = strings.TrimSuffix(domain, ".")
+	if !validHostPort(domain) || !filepath.IsLocal(domain) {
+		return "", false
+	}
+	for label := range strings.SplitSeq(domain, ".") {
+		if label == "" {
+			return "", false
+		}
+	}
+	return domain, true
+}
+
 // RegisterHandlers configures the given mutex and request limiter to handle
 // HTTP requests
 func (ac *Config) RegisterHandlers(mux *http.ServeMux, handlePath, servedir string, addDomain bool) {
@@ -525,9 +538,8 @@ func (ac *Config) RegisterHandlers(mux *http.ServeMux, handlePath, servedir stri
 
 		// Look for the directory that is named the same as the host
 		if addDomain {
-			domain := utils.GetDomain(req)
-			// Reject Host header values that could escape the document root via path traversal
-			if domain == "" || strings.ContainsAny(domain, "/\\") || strings.Contains(domain, "..") {
+			domain, ok := domainDirectory(utils.GetDomain(req))
+			if !ok {
 				http.Error(w, "Bad Request", http.StatusBadRequest)
 				return
 			}

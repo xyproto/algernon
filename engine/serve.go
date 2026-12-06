@@ -322,7 +322,11 @@ func (ac *Config) Serve(handler http.Handler, done, ready chan bool) error {
 			if ac.serve.redirectHTTP {
 				// Redirect HTTP to HTTPS
 				redirectFunc := func(w http.ResponseWriter, req *http.Request) {
-					http.Redirect(w, req, "https://"+req.Host+req.URL.String(), http.StatusMovedPermanently)
+					if !validHostPort(req.Host) {
+						http.Error(w, "Bad Request", http.StatusBadRequest)
+						return
+					}
+					http.Redirect(w, req, "https://"+req.Host+req.URL.RequestURI(), http.StatusMovedPermanently)
 				}
 				if err := http.ListenAndServe(utils.JoinHostPort(ac.serverHost, ":80"), http.HandlerFunc(redirectFunc)); err != nil {
 					servingHTTP.Store(false)
@@ -526,7 +530,11 @@ func (ac *Config) servePortSettings(handler http.Handler, done, ready chan bool)
 				go func() {
 					if ac.serve.redirectHTTP && ac.serve.httpsAddr != "" {
 						redirectFunc := func(w http.ResponseWriter, req *http.Request) {
-							http.Redirect(w, req, "https://"+req.Host+req.URL.String(), http.StatusMovedPermanently)
+							if !validHostPort(req.Host) {
+								http.Error(w, "Bad Request", http.StatusBadRequest)
+								return
+							}
+							http.Redirect(w, req, "https://"+req.Host+req.URL.RequestURI(), http.StatusMovedPermanently)
 						}
 						var h http.Handler = http.HandlerFunc(redirectFunc)
 						if acmeIssuer != nil {
