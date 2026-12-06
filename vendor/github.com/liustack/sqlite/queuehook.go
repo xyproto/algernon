@@ -25,7 +25,10 @@ func registerQueue(driverConn any, table, name string) (*queuehook.Queue, error)
 	if !ok {
 		return nil, errors.New("sqlite: not a connection of github.com/liustack/sqlite")
 	}
-	return c.queues.Of(table, name), nil
+	if c.wl == nil {
+		return nil, errors.New("sqlite: the database has no file")
+	}
+	return c.queues.Of(table, name, c.wl.path), nil
 }
 
 // signalOfConn is queuehook.Of.

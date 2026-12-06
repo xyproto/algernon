@@ -216,6 +216,9 @@ func (f *File) at(off int64) *windows.Overlapped {
 // ReadAt reads len(p) bytes at off. When the file ends first, the rest of p
 // is zeroed and the result is SQLITE_IOERR_SHORT_READ.
 func (f *File) ReadAt(p []byte, off int64) int {
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpRead, time.Now())
+	}
 	got, cnt := 0, 0
 	for got < len(p) {
 		err := windows.ReadFile(f.h, p[got:], &f.n, f.at(off+int64(got)))
@@ -239,6 +242,9 @@ func (f *File) ReadAt(p []byte, off int64) int {
 
 // WriteAt writes p at off. A full disk is SQLITE_FULL.
 func (f *File) WriteAt(p []byte, off int64) int {
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpWrite, time.Now())
+	}
 	if rc := f.faultOf(OpWrite); rc != OK {
 		return rc
 	}
@@ -268,6 +274,9 @@ func (f *File) WriteAt(p []byte, off int64) int {
 // Truncate sets the size of the file, rounded up to whole chunks when
 // SetChunkSize was called.
 func (f *File) Truncate(size int64) int {
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpTruncate, time.Now())
+	}
 	if rc := f.faultOf(OpTruncate); rc != OK {
 		return rc
 	}
@@ -290,8 +299,8 @@ func (f *File) Truncate(size int64) int {
 // Sync writes the file to disk. Windows has one kind of sync, and no
 // directory to sync.
 func (f *File) Sync(flags int) int {
-	if syncWatch.Load() != nil {
-		defer watchSync(f.path, time.Now())
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpSync, time.Now())
 	}
 	if rc := f.faultOf(OpSync); rc != OK {
 		return rc

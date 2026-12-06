@@ -55,7 +55,10 @@ type Queues struct {
 // they count (Count), and the driver reports the last count in sqlite.Stats.
 type Queue struct {
 	Table, Name string
-	counted     atomic.Pointer[Counted]
+	// Path is the database file of the queue, as the driver first opened
+	// it.
+	Path    string
+	counted atomic.Pointer[Counted]
 }
 
 // Counted is how the messages of each subscription of a queue stood when a
@@ -73,18 +76,18 @@ type Backlog struct {
 	OldestWait                   time.Duration
 }
 
-// Of gives the Queue of the queue name in table, made the first time it is
-// asked for. SQLite does not tell apart the names of tables in other cases
+// Of gives the Queue of the queue name in table, of the database file path,
+// made the first time it is asked for. SQLite does not tell apart the names of tables in other cases
 // of ASCII letters, and neither does Of: the table keeps the name it was
 // first given.
-func (r *Queues) Of(table, name string) *Queue {
+func (r *Queues) Of(table, name, path string) *Queue {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i, found := slices.BinarySearchFunc(r.list, [2]string{table, name}, compareQueue)
 	if found {
 		return r.list[i]
 	}
-	q := &Queue{Table: table, Name: name}
+	q := &Queue{Table: table, Name: name, Path: path}
 	r.list = slices.Insert(r.list, i, q)
 	return q
 }
@@ -185,4 +188,66 @@ func NoInterrupt(ctx context.Context) context.Context {
 // Uninterrupted says ctx has the mark of NoInterrupt.
 func Uninterrupted(ctx context.Context) bool {
 	return ctx.Value(noInterrupt{}) != nil
+}
+
+// consumes are the Consumes that run in this process, in the order they
+// started.
+var consumes struct {
+	sync.Mutex
+	list []*consume
+}
+
+type consume struct {
+	q     *Queue
+	state func() ConsumeState
+}
+
+// ConsumeState is how a Consume of a queue stands now.
+type ConsumeState struct {
+	// Path, Table and Queue are the database file, the table and the name
+	// of the queue, filled in by Consumes.
+	Path, Table, Queue string
+	// Sub is its subscription, and Dead says it hands out dead messages.
+	Sub  string
+	Dead bool
+	// Workers is how many workers it has, and Stuck how many of them are
+	// held by a handler that ran past MaxRun and did not return since.
+	Workers, Stuck int
+	// LastError is the last error of the database it met, nil before the
+	// first, LastErrorAt when it came, and Errors how many it met.
+	LastError   error
+	LastErrorAt time.Time
+	Errors      int64
+}
+
+// Consuming adds a Consume of the queue, which state tells how it stands,
+// and gives the func that removes it once it returns. It is listed apart
+// from the files and their connections, so that sqlite.Stats shows it also
+// while its database fails and its file has no connection open. state is
+// called with no lock of this package held.
+func (q *Queue) Consuming(state func() ConsumeState) (remove func()) {
+	c := &consume{q: q, state: state}
+	consumes.Lock()
+	consumes.list = append(consumes.list, c)
+	consumes.Unlock()
+	return func() {
+		consumes.Lock()
+		consumes.list = slices.DeleteFunc(consumes.list, func(o *consume) bool { return o == c })
+		consumes.Unlock()
+	}
+}
+
+// Consumes gives how each Consume that runs in this process stands, in the
+// order they started.
+func Consumes() []ConsumeState {
+	consumes.Lock()
+	list := slices.Clone(consumes.list)
+	consumes.Unlock()
+	out := make([]ConsumeState, len(list))
+	for i, c := range list {
+		s := c.state()
+		s.Path, s.Table, s.Queue = c.q.Path, c.q.Table, c.q.Name
+		out[i] = s
+	}
+	return out
 }

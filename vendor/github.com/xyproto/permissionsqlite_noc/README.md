@@ -211,7 +211,7 @@ Using the `*pinterface.IUserState` type (from the [pinterface](https://github.co
 
 ## General information
 
-* Version: 1.2.1
+* Version: 1.2.2
 * License: BSD-3
 * Alexander F. Rødseth &lt;xyproto@archlinux.org&gt;
 * Björn Kalkbrenner &lt;xyproto@cyberphoria.org&gt;

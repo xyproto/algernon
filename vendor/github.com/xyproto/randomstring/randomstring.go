@@ -2,12 +2,29 @@
 package randomstring
 
 import (
+	cryptorand "crypto/rand"
+	"encoding/binary"
 	"math/rand"
 	"strings"
-	"time"
 )
 
-var random = rand.New(rand.NewSource(1))
+type cryptoSource struct{}
+
+func (cryptoSource) Uint64() uint64 {
+	var b [8]byte
+	if _, err := cryptorand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	return binary.LittleEndian.Uint64(b[:])
+}
+
+func (s cryptoSource) Int63() int64 {
+	return int64(s.Uint64() & (1<<63 - 1))
+}
+
+func (cryptoSource) Seed(int64) {}
+
+var random = rand.New(cryptoSource{})
 
 var freq = map[rune]int{
 	'e': 21912,
@@ -142,10 +159,8 @@ func PickCons() rune {
 	return selected
 }
 
-// Seed the random number generator in one of many possible ways.
-func Seed() {
-	random = rand.New(rand.NewSource(time.Now().UTC().UnixNano() + 1337))
-}
+// Seed does nothing, since the random number generator always uses crypto/rand.
+func Seed() {}
 
 // String generates a random string of a given length.
 func String(length int) string {
@@ -252,7 +267,7 @@ func CookieFriendlyBytes(length int) []byte {
 	return b
 }
 
-/* HumanFriendlyEnglishString generates a random, but human-friendly, string of
+/*HumanFriendlyEnglishString generates a random, but human-friendly, string of
  * the given length. It should be possible to read out loud and send in an email
  * without problems. The string alternates between vowels and consontants.
  *

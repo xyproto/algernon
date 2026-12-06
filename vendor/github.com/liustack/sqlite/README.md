@@ -30,7 +30,7 @@ It is for Go programs that keep their data in SQLite and want to stay plain Go: 
 | `database is locked` | 256 goroutines writing for 30 s: 0 locked, mattn 295 ([how](docs/database-is-locked.md)) |
 | One writer at a time | 64 goroutines, `synchronous=FULL`: 54,149 writes/s, mattn 804 ([group commit](docs/group-commit.md)) |
 | Data on one machine | Every commit is in R2 about a second later. A new machine goes on where the old one stopped, and a bad deploy rewinds to the second before it ([replication](docs/replication.md)) |
-| Background jobs need Redis or RabbitMQ | Every message on the disk before the call returns: 64 goroutines publish 33,578 a second, a RabbitMQ quorum queue 16,370, and take about as many as it ([queue](docs/queue-compared.md)) |
+| Background jobs need Redis or RabbitMQ | Every message on the disk before the call returns: 64 goroutines publish 37,780 a second, a RabbitMQ quorum queue 18,295, and take about as many as it ([queue](docs/queue-compared.md)) |
 | cgo | No cgo, no C compiler, and reading one row by key takes 3.87 µs, mattn (cgo) 7.53 µs ([benchmarks](#benchmarks)) |
 
 Measured on linux/amd64, AMD EPYC 7B13, 4 cores. What is left is your app.
@@ -217,7 +217,7 @@ err = q.Consume(ctx, func(ctx context.Context, m *queue.Message) error {
 
 - **Published with your own write.** `q.PublishTx(ctx, tx, body)` commits the message in your transaction: the order and its email are both there, or neither is. A broker cannot do that.
 - **A crash loses nothing.** A published message is as durable as any commit. A handler that fails or panics runs again later, and after 20 tries the message is kept as dead, for `Dead` to list and `Requeue` to give back. When a process dies, the next one picks up its messages within 30 seconds.
-- **RabbitMQ's speed at the same safety, not faster everywhere.** More single publishes, about as many takes, and RabbitMQ empties a backlog five times as fast when each consumer holds 100 messages ([compared](docs/queue-compared.md)).
+- **RabbitMQ's speed at the same safety, not faster everywhere.** More single publishes and about as many takes. With 100 messages held per consumer on both sides, RabbitMQ empties a backlog 1.2 to 3 times as fast, and this queue moves a steady flow about twice as fast ([compared](docs/queue-compared.md)).
 - **One machine.** The queue is a table in one file. Programs on many machines need a broker.
 
 Subscriptions, dead messages, what the queue keeps and its limits: [A queue in the database](docs/queue.md).
@@ -246,7 +246,23 @@ db, err := sqlite.Open("app.db")
 - **`synchronous=FULL`**, SQLite's own setting: a commit is synced to the disk before the call returns. On macOS a sync does not make the drive write out its cache, which `_pragma=fullfsync(1)` does.
 - **A pool of up to 128 connections**, kept when idle and closed after 5 idle minutes. `database/sql` on its own keeps 2 and has no limit, so with more goroutines it closes and opens connections all the time, and a burst of requests opens a connection each, with a page cache of up to 2 MB each.
 
-`sql.Open("sqlite", "app.db")` opens the same database with the pool of `database/sql`. When a library opens the `*sql.DB` for you, `sqlite.OptimizePool(db)` gives it the pool of `Open`.
+The usual `database/sql` way opens the same database with the same settings:
+
+```go
+import (
+	"database/sql"
+
+	"github.com/liustack/sqlite"
+)
+
+db, err := sql.Open("sqlite", "app.db")
+if err != nil {
+	return err
+}
+err = sqlite.OptimizePool(db) // the pool above
+```
+
+Without `OptimizePool`, the pool is the one of `database/sql`. `OptimizePool` also connects once, so a name that cannot be opened fails there, as it does in `sqlite.Open`, which is these lines in one. When a library opens the `*sql.DB` for you, `sqlite.OptimizePool(db)` gives it the same pool.
 
 The name is a file, `:memory:` or a [SQLite URI](https://sqlite.org/uri.html). To choose otherwise, say so in the name: `_pragma=name(value)` runs a PRAGMA on every new connection (`file:app.db?_pragma=synchronous(NORMAL)`, or `_pragma=journal_mode(delete)` for a rollback journal), and `_txlock=deferred` starts transactions as SQLite does. What you set on `db` afterwards holds too: writes that come at the same time are committed together only when each has a connection, so a program with more than 128 goroutines writing at once writes more with a larger pool (`db.SetMaxOpenConns(256)` and `db.SetMaxIdleConns(256)`), at 2 MB more for each connection that reads. The rest is on [pkg.go.dev](https://pkg.go.dev/github.com/liustack/sqlite).
 

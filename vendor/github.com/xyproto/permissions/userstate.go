@@ -72,23 +72,20 @@ type UserState struct {
 	passwordAlgorithm string                      // Password hashing algorithm ("sha256", "bcrypt" or "bcrypt+").
 	dbindex           int                         // Redis database index
 	cookieTime        int64                       // How long a cookie should last, in seconds
+	secureCookies     bool
 }
 
 // NewUserStateSimple will create a new *UserState that can be used for
-// managing users. The random number generator will be seeded after generating
-// the cookie secret. A connection pool for the local Redis server (dbindex 0)
+// managing users. A connection pool for the local Redis server (dbindex 0)
 // will be created. Calls log.Fatal if things go wrong.
 func NewUserStateSimple() *UserState {
-	// db index 0, initialize random generator after generating the cookie secret
 	return NewUserState(0, true, defaultRedisServer)
 }
 
 // NewUserStateSimple2 will create a new *UserState that can be used for
-// managing users. The random number generator will be seeded after generating
-// the cookie secret. A connection pool for the local Redis server (dbindex 0)
+// managing users. A connection pool for the local Redis server (dbindex 0)
 // will be created. Returns an error if things go wrong.
 func NewUserStateSimple2() (*UserState, error) {
-	// db index 0, initialize random generator after generating the cookie secret
 	return NewUserState2(0, true, defaultRedisServer)
 }
 
@@ -96,7 +93,6 @@ func NewUserStateSimple2() (*UserState, error) {
 // a Redis hostname and a Redis password. Use NewUserState for control over the
 // database index and port number. Calls log.Fatal if things go wrong.
 func NewUserStateWithPassword(hostname, password string) *UserState {
-	// db index 0, initialize random generator after generating the cookie secret, password
 	var connectTo string
 	switch {
 	case (password == "") && (strings.Count(hostname, ":") == 0):
@@ -106,8 +102,7 @@ func NewUserStateWithPassword(hostname, password string) *UserState {
 	default:
 		connectTo = password + "@" + hostname + ":6379"
 	}
-	// Create a new UserState with database index 0, "true" for seeding the
-	// random number generator and host string
+	// Create a new UserState with database index 0 and the host string
 	return NewUserState(0, true, connectTo)
 }
 
@@ -115,7 +110,6 @@ func NewUserStateWithPassword(hostname, password string) *UserState {
 // a hostname and a password. Use NewUserState2 for control over the database
 // index and port number. Returns an error if things go wrong.
 func NewUserStateWithPassword2(hostname, password string) (*UserState, error) {
-	// db index 0, initialize random generator after generating the cookie secret, password
 	var connectTo string
 	if (password == "") && (strings.Count(hostname, ":") == 0) {
 		connectTo = hostname + ":6379"
@@ -124,15 +118,13 @@ func NewUserStateWithPassword2(hostname, password string) (*UserState, error) {
 	} else {
 		connectTo = password + "@" + hostname + ":6379"
 	}
-	// Create a new UserState with database index 0, "true" for seeding the
-	// random number generator and host string
+	// Create a new UserState with database index 0 and the host string
 	return NewUserState2(0, true, connectTo)
 }
 
 // NewUserState will create a new *UserState that can be used for managing
 // users. dbindex is the Redis database index (0 is a good default value).
-// If randomseed is true, the random number generator will be seeded after
-// generating the cookie secret (true is a good default value).
+// randomseed is unused. The cookie secret is random, use SetCookieSecret to keep it across restarts.
 // redisHostPort is host:port for the desired Redis server (can be blank for
 // localhost). Also creates a new ConnectionPool. Calls log.Fatal if things
 // go wrong.
@@ -171,14 +163,7 @@ func NewUserState(dbindex int, randomseed bool, redisHostPort string) *UserState
 
 	state.dbindex = dbindex
 
-	// For the secure cookies. It uses its own random number generator with a fixed seed, unless cookie.Seed is called.
-	// Using a fixed seed is useful to not force users to log in again if there is a new random seed after each server restart.
-	state.cookieSecret = cookie.RandomCookieFriendlyString(30)
-
-	// Seed the random number generator for the cookie package
-	if randomseed {
-		cookie.Seed()
-	}
+	state.cookieSecret = newCookieSecret()
 
 	// Cookies lasts for 24 hours by default. Specified in seconds.
 	state.cookieTime = cookie.DefaultCookieTime
@@ -197,7 +182,7 @@ func NewUserState(dbindex int, randomseed bool, redisHostPort string) *UserState
 
 // NewUserState2 will create a new *UserState that can be used for managing users.
 // dbindex is the Redis database index (0 is a good default value).
-// If randomseed is true, the random number generator will be seeded after generating the cookie secret (true is a good default value).
+// randomseed is unused. The cookie secret is random, use SetCookieSecret to keep it across restarts.
 // redisHostPort is host:port for the desired Redis server (can be blank for localhost)
 // Also creates a new ConnectionPool.
 // Returns an error if things go wrong.
@@ -236,14 +221,7 @@ func NewUserState2(dbindex int, randomseed bool, redisHostPort string) (*UserSta
 
 	state.dbindex = dbindex
 
-	// For the secure cookies. It uses its own random number generator with a fixed seed, unless cookie.Seed is called.
-	// Using a fixed seed is useful to not force users to log in again if there is a new random seed after each server restart.
-	state.cookieSecret = cookie.RandomCookieFriendlyString(30)
-
-	// Seed the random number generator for the cookie package
-	if randomseed {
-		cookie.Seed()
-	}
+	state.cookieSecret = newCookieSecret()
 
 	// Cookies lasts for 24 hours by default. Specified in seconds.
 	state.cookieTime = cookie.DefaultCookieTime
@@ -402,7 +380,7 @@ func (state *UserState) UsernameCookie(req *http.Request) (string, error) {
 // Store the given username in a cookie in the browser, if possible.
 // The user must exist.
 // There are two cookie flags (ref RFC6265: https://tools.ietf.org/html/rfc6265#section-5.2.5):
-func (state *UserState) setUsernameCookieWithFlags(w http.ResponseWriter, username string) error {
+func (state *UserState) setUsernameCookieWithFlags(w http.ResponseWriter, username string, secure bool) error {
 	if username == "" {
 		return ErrNoCookieEmptyUsername
 
@@ -412,8 +390,7 @@ func (state *UserState) setUsernameCookieWithFlags(w http.ResponseWriter, userna
 	}
 	// Create a cookie that lasts for a while ("timeout" seconds),
 	// this is the equivalent of a session for a given username.
-	cookie.SetSecureCookiePathWithFlags(w, "user", username, state.cookieTime, "/", state.cookieSecret, false, true)
-	return nil
+	return setUserCookie(w, username, state.cookieTime, state.cookieSecret, secure || state.secureCookies)
 }
 
 /*SetUsernameCookie tries to store the given username in a cookie in the browser.
@@ -425,7 +402,7 @@ func (state *UserState) setUsernameCookieWithFlags(w http.ResponseWriter, userna
 func (state *UserState) SetUsernameCookie(w http.ResponseWriter, username string) error {
 	// These cookie flags are set (ref RFC6265)
 	// "httponly" is set to true (only allow cookies being set/read from the same server)
-	return state.setUsernameCookieWithFlags(w, username)
+	return state.setUsernameCookieWithFlags(w, username, false)
 }
 
 /*SetUsernameCookieOnlyHTTPS tries to store the given username in a cookie in the browser.
@@ -438,7 +415,7 @@ func (state *UserState) SetUsernameCookie(w http.ResponseWriter, username string
 func (state *UserState) SetUsernameCookieOnlyHTTPS(w http.ResponseWriter, username string) error {
 	// These cookie flags are set (ref RFC6265)
 	// "httponly" is set to true (only allow cookies being set/read from the same server)
-	return state.setUsernameCookieWithFlags(w, username)
+	return state.setUsernameCookieWithFlags(w, username, true)
 }
 
 // AllUsernames retrieves a list of all usernames.
@@ -766,11 +743,11 @@ func (state *UserState) SetMinimumConfirmationCodeLength(length int) {
 func (state *UserState) GenerateUniqueConfirmationCode() (string, error) {
 	const maxConfirmationCodeLength = 100 // when are the generated confirmation codes unreasonably long
 	length := minConfirmationCodeLength
-	confirmationCode := cookie.RandomHumanFriendlyString(length)
+	confirmationCode := newConfirmationCode(length)
 	for state.AlreadyHasConfirmationCode(confirmationCode) {
 		// Increase the length of the confirmationCode random string every time there is a collision
 		length++
-		confirmationCode = cookie.RandomHumanFriendlyString(length)
+		confirmationCode = newConfirmationCode(length)
 		if length > maxConfirmationCodeLength {
 			// This should never happen
 			return confirmationCode, ErrConfirmationNotUnique

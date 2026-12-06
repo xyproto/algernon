@@ -345,6 +345,9 @@ func (f *File) Close() int {
 // ReadAt reads len(p) bytes at off. When the file ends first, the rest of p
 // is zeroed and the result is SQLITE_IOERR_SHORT_READ.
 func (f *File) ReadAt(p []byte, off int64) int {
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpRead, time.Now())
+	}
 	if f.stopped || f.wal != nil && f.wal.failed.Load() || f.shm != nil && f.shm.node.stopped.Load() {
 		return IOErrRead
 	}
@@ -371,6 +374,9 @@ func (f *File) ReadAt(p []byte, off int64) int {
 
 // WriteAt writes p at off. A full disk is SQLITE_FULL.
 func (f *File) WriteAt(p []byte, off int64) int {
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpWrite, time.Now())
+	}
 	if f.stopped || f.shm != nil && !f.shm.node.copies() {
 		return IOErrWrite
 	}
@@ -410,6 +416,9 @@ func (f *File) WriteAt(p []byte, off int64) int {
 // Truncate sets the size of the file, rounded up to whole chunks when
 // SetChunkSize was called.
 func (f *File) Truncate(size int64) int {
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpTruncate, time.Now())
+	}
 	if f.stopped || f.shm != nil && !f.shm.node.copies() {
 		return IOErrTruncate
 	}
@@ -480,8 +489,8 @@ func (f *File) Sync(flags int) int {
 
 // sync is Sync without what a WAL needs.
 func (f *File) sync(flags int) int {
-	if syncWatch.Load() != nil {
-		defer watchSync(f.path, time.Now())
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpSync, time.Now())
 	}
 	if rc := f.faultOf(OpSync); rc != OK {
 		return rc

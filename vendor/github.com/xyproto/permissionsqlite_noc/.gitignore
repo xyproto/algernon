@@ -68,6 +68,8 @@ target/
 
 # Test database
 sqlite.db
+sqlite.db-shm
+sqlite.db-wal
 
 # cmd/http example program
 cmd/http/http

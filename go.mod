@@ -40,12 +40,12 @@ require (
 	github.com/xyproto/mime v0.3.0
 	github.com/xyproto/ollamaclient/v2 v2.8.1
 	github.com/xyproto/onthefly v1.4.1
-	github.com/xyproto/permissionbolt/v2 v2.7.1
-	github.com/xyproto/permissions v1.1.2
-	github.com/xyproto/permissionsql/v2 v2.2.1
-	github.com/xyproto/permissionsqlite_noc v1.2.1
+	github.com/xyproto/permissionbolt/v2 v2.7.2
+	github.com/xyproto/permissions v1.1.4
+	github.com/xyproto/permissionsql/v2 v2.2.2
+	github.com/xyproto/permissionsqlite_noc v1.2.2
 	github.com/xyproto/pinterface/v2 v2.1.2
-	github.com/xyproto/pstore v1.4.1
+	github.com/xyproto/pstore v1.4.2
 	github.com/xyproto/recwatch v1.2.1
 	github.com/xyproto/sheepcounter v1.6.2
 	github.com/xyproto/simplebolt v1.6.0
@@ -86,7 +86,7 @@ require (
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/libdns/libdns v1.1.1 // indirect
-	github.com/liustack/sqlite v0.4.1 // indirect
+	github.com/liustack/sqlite v0.5.0 // indirect
 	github.com/mattetti/filebuffer v1.0.1 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/mholt/acmez/v3 v3.1.7 // indirect
@@ -98,7 +98,7 @@ require (
 	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/pingcap/errors v0.11.5-0.20260310054046-9c8b3586e4b2 // indirect
 	github.com/pingcap/log v1.1.1-0.20260227082333-572e590d08f1 // indirect
-	github.com/pingcap/tidb/pkg/parser v0.0.0-20261203182318-15c040c615df // indirect
+	github.com/pingcap/tidb/pkg/parser v0.0.0-20261204192017-86e528b330bf // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/rogpeppe/go-internal v1.12.0 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
@@ -107,7 +107,7 @@ require (
 	github.com/xyproto/binary v1.4.0 // indirect
 	github.com/xyproto/burnfont v1.2.3 // indirect
 	github.com/xyproto/cookie/v2 v2.2.7 // indirect
-	github.com/xyproto/randomstring v1.2.0 // indirect
+	github.com/xyproto/randomstring v1.2.1 // indirect
 	github.com/xyproto/simplehstore v1.9.0 // indirect
 	github.com/xyproto/simplemaria v1.4.0 // indirect
 	github.com/xyproto/simplesqlite_noc v1.3.1 // indirect
@@ -117,7 +117,7 @@ require (
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap/exp v0.3.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect

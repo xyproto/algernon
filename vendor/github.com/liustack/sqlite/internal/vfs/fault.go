@@ -12,13 +12,16 @@ import (
 	"time"
 )
 
-// Op is a file operation a test can make fail (SetFault).
+// Op is a file operation a test can make fail (SetFault) or watch
+// (SetIOWatch).
 type Op int
 
 const (
 	OpWrite Op = iota
 	OpSync
 	OpTruncate
+	// OpRead is told to SetIOWatch only: SetFault is not asked of reads.
+	OpRead
 )
 
 // fault is the function SetFault set, nil when none is.
@@ -51,25 +54,27 @@ func faultOn(path string, op Op) int {
 	return OK
 }
 
-// syncWatch is the function SetSyncWatch set, nil when none is.
-var syncWatch atomic.Pointer[func(path string, start time.Time, took time.Duration)]
+// ioWatch is the function SetIOWatch set, nil when none is.
+var ioWatch atomic.Pointer[func(path string, op Op, start time.Time, took time.Duration)]
 
-// SetSyncWatch has every sync of a file told to f once it returns: the
-// name the file was opened with, when the sync began and how long it took,
-// the function SetFault set included. It is for tests that must tell a
-// commit the disk held from one the code held. nil turns it off.
-func SetSyncWatch(f func(path string, start time.Time, took time.Duration)) {
+// SetIOWatch has every read, write, sync and truncate of a file told to f
+// once it returns: the name the file was opened with, the operation, when
+// it began and how long it took, the function SetFault set included, and
+// for a write or truncate of a WAL the wait for a sync of it. It is for
+// tests that must tell a commit the disk held from one the code held. nil
+// turns it off.
+func SetIOWatch(f func(path string, op Op, start time.Time, took time.Duration)) {
 	if f == nil {
-		syncWatch.Store(nil)
+		ioWatch.Store(nil)
 		return
 	}
-	syncWatch.Store(&f)
+	ioWatch.Store(&f)
 }
 
-// watchSync tells SetSyncWatch's function of a sync of path that began at
-// start. Called with defer as the sync begins.
-func watchSync(path string, start time.Time) {
-	if p := syncWatch.Load(); p != nil {
-		(*p)(path, start, time.Since(start))
+// watchIO tells SetIOWatch's function of op on path, begun at start.
+// Called with defer as the operation begins.
+func watchIO(path string, op Op, start time.Time) {
+	if p := ioWatch.Load(); p != nil {
+		(*p)(path, op, start, time.Since(start))
 	}
 }

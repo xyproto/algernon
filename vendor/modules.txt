@@ -200,7 +200,7 @@ github.com/lib/pq/scram
 # github.com/libdns/libdns v1.1.1
 ## explicit; go 1.18
 github.com/libdns/libdns
-# github.com/liustack/sqlite v0.4.1
+# github.com/liustack/sqlite v0.5.0
 ## explicit; go 1.26.6
 github.com/liustack/sqlite
 github.com/liustack/sqlite/internal/csqlite
@@ -266,7 +266,7 @@ github.com/pingcap/errors
 # github.com/pingcap/log v1.1.1-0.20260227082333-572e590d08f1
 ## explicit; go 1.25
 github.com/pingcap/log
-# github.com/pingcap/tidb/pkg/parser v0.0.0-20261203182318-15c040c615df
+# github.com/pingcap/tidb/pkg/parser v0.0.0-20261204192017-86e528b330bf
 ## explicit; go 1.27.3
 github.com/pingcap/tidb/pkg/parser/charset
 github.com/pingcap/tidb/pkg/parser/format
@@ -374,25 +374,25 @@ github.com/xyproto/ollamaclient/v2
 # github.com/xyproto/onthefly v1.4.1
 ## explicit; go 1.21
 github.com/xyproto/onthefly
-# github.com/xyproto/permissionbolt/v2 v2.7.1
-## explicit; go 1.25.0
+# github.com/xyproto/permissionbolt/v2 v2.7.2
+## explicit; go 1.26.0
 github.com/xyproto/permissionbolt/v2
-# github.com/xyproto/permissions v1.1.2
-## explicit; go 1.25.0
+# github.com/xyproto/permissions v1.1.4
+## explicit; go 1.26.0
 github.com/xyproto/permissions
-# github.com/xyproto/permissionsql/v2 v2.2.1
-## explicit; go 1.25.0
+# github.com/xyproto/permissionsql/v2 v2.2.2
+## explicit; go 1.27.3
 github.com/xyproto/permissionsql/v2
-# github.com/xyproto/permissionsqlite_noc v1.2.1
-## explicit; go 1.25.0
+# github.com/xyproto/permissionsqlite_noc v1.2.2
+## explicit; go 1.26.6
 github.com/xyproto/permissionsqlite_noc
 # github.com/xyproto/pinterface/v2 v2.1.2
 ## explicit; go 1.8
 github.com/xyproto/pinterface/v2
-# github.com/xyproto/pstore v1.4.1
+# github.com/xyproto/pstore v1.4.2
 ## explicit; go 1.26.0
 github.com/xyproto/pstore
-# github.com/xyproto/randomstring v1.2.0
+# github.com/xyproto/randomstring v1.2.1
 ## explicit; go 1.17
 github.com/xyproto/randomstring
 # github.com/xyproto/recwatch v1.2.1
@@ -480,7 +480,7 @@ go.uber.org/zap/zaptest
 # go.uber.org/zap/exp v0.3.0
 ## explicit; go 1.19
 go.uber.org/zap/exp/zapslog
-# golang.org/x/crypto v0.59.0
+# golang.org/x/crypto v0.60.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/bcrypt
 golang.org/x/crypto/blowfish

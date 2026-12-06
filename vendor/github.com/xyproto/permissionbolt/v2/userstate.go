@@ -2,9 +2,7 @@ package permissionbolt
 
 import (
 	"errors"
-	"math/rand"
 	"net/http"
-	"time"
 
 	"github.com/xyproto/cookie/v2"     // Functions related to cookies
 	"github.com/xyproto/pinterface/v2" // Database interfaces
@@ -28,19 +26,17 @@ type UserState struct {
 	cookieSecret      string               // Secret for storing secure cookies
 	cookieTime        int64                // How long a cookie should last, in seconds
 	passwordAlgorithm string               // The hashing algorithm to utilize default: "bcrypt+" allowed: ("sha256", "bcrypt", "bcrypt+")
+	secureCookies     bool
 }
 
 // NewUserStateSimple creates a new UserState struct that can be used for managing users.
-// The random number generator will be seeded after generating the cookie secret.
 func NewUserStateSimple() (*UserState, error) {
-	// connection string | initialize random generator after generating the cookie secret
 	return NewUserState(defaultFilename, true)
 }
 
 // NewUserState creates a new UserState struct that can be used for managing users.
 // connectionString may be on the form "username:password@host:port/database".
-// If randomseed is true, the random number generator will be seeded after generating the cookie secret
-// (true is a good default value).
+// randomseed is unused. The cookie secret is random, use SetCookieSecret to keep it across restarts.
 func NewUserState(filename string, randomseed bool) (*UserState, error) {
 	var err error
 
@@ -67,14 +63,7 @@ func NewUserState(filename string, randomseed bool) (*UserState, error) {
 	state.db = db
 
 	// For the secure cookies
-	// This must happen before the random seeding, or
-	// else people will have to log in again after every server restart
-	state.cookieSecret = cookie.RandomCookieFriendlyString(30)
-
-	// Seed the random number generator
-	if randomseed {
-		rand.Seed(time.Now().UnixNano())
-	}
+	state.cookieSecret = newCookieSecret()
 
 	// Cookies lasts for 24 hours by default. Specified in seconds.
 	state.cookieTime = 3600 * 24
@@ -198,7 +187,7 @@ func (state *UserState) UsernameCookie(req *http.Request) (string, error) {
 // There are two cookie flags (ref RFC6265: https://tools.ietf.org/html/rfc6265#section-5.2.5):
 // - secure is for only allowing cookies to be set over HTTPS
 // - httponly is for only allowing cookies for the same server
-func (state *UserState) setUsernameCookieWithFlags(w http.ResponseWriter, username string, secure, httponly bool) error {
+func (state *UserState) setUsernameCookieWithFlags(w http.ResponseWriter, username string, secure, _ bool) error {
 	if username == "" {
 		return errors.New("can't set cookie for empty username")
 	}
@@ -207,8 +196,7 @@ func (state *UserState) setUsernameCookieWithFlags(w http.ResponseWriter, userna
 	}
 	// Create a cookie that lasts for a while ("timeout" seconds),
 	// this is the equivalent of a session for a given username.
-	cookie.SetSecureCookiePathWithFlags(w, "user", username, state.cookieTime, "/", state.cookieSecret, false, true)
-	return nil
+	return setUserCookie(w, username, state.cookieTime, state.cookieSecret, secure || state.secureCookies)
 }
 
 /*SetUsernameCookie tries to store the given username in a cookie in the browser.
@@ -551,11 +539,11 @@ func (state *UserState) SetMinimumConfirmationCodeLength(length int) {
 func (state *UserState) GenerateUniqueConfirmationCode() (string, error) {
 	const maxConfirmationCodeLength = 100 // when are the generated confirmation codes unreasonably long
 	length := minConfirmationCodeLength
-	confirmationCode := cookie.RandomHumanFriendlyString(length)
+	confirmationCode := newConfirmationCode(length)
 	for state.AlreadyHasConfirmationCode(confirmationCode) {
 		// Increase the length of the confirmationCode random string every time there is a collision
 		length++
-		confirmationCode = cookie.RandomHumanFriendlyString(length)
+		confirmationCode = newConfirmationCode(length)
 		if length > maxConfirmationCodeLength {
 			// This should never happen
 			return confirmationCode, errors.New("too many generated confirmation codes are not unique")

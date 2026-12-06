@@ -39,6 +39,11 @@ type Report struct {
 	// from zero. Open's pool closes a connection idle for 5 minutes, so a
 	// database no one used for that long is not listed.
 	Files []FileStats
+	// Consumes has how each Consume of package queue that runs in this
+	// process stands, in the order they started. It is apart from Files:
+	// a Consume is listed while it runs, also while its database fails and
+	// its file has no connection open.
+	Consumes []ConsumeStats
 }
 
 // MemoryStats is the memory SQLite takes from the system for its heap: the
@@ -185,7 +190,44 @@ type QueueSubStats struct {
 	OldestWaitTime               time.Duration
 }
 
+// ConsumeStats is how a Consume of a queue of package queue stands now.
+type ConsumeStats struct {
+	// Path is the database file of the queue, as SQLite named it when the
+	// driver first opened it. Table and Queue are the table of its
+	// messages, as given to queue.Table, and the name of the queue.
+	Path, Table, Queue string
+	// Sub is the subscription it handles, "" for the default one, and Dead
+	// says it hands out dead messages (queue.Dead).
+	Sub  string
+	Dead bool
+	// Workers is how many workers it has. StuckWorkers is how many of them
+	// are held by a handler that ran past MaxRun and has not returned 30
+	// seconds after its context was cancelled. When the two are equal, it
+	// takes no message. A gauge.
+	Workers, StuckWorkers int64
+	// LastError is the last error of the database it met since it started,
+	// nil before the first, and kept once the database works again: in
+	// JSON, its text, or null. LastErrorAt is when it came, and Errors
+	// counts the statements of the database that failed for it, also those
+	// whose error OnError did not get, and the give-backs of messages taken
+	// and not run that failed (queue.MessageError.NotGivenBack). A Consume
+	// whose Errors grows between two reports cannot reach its database, and
+	// tries again by itself.
+	LastError   error
+	LastErrorAt time.Time
+	Errors      int64
+}
+
+// textError is an error that encodes as its text in JSON, for
+// ConsumeStats.LastError.
+type textError struct{ err error }
+
+func (e textError) Error() string                { return e.err.Error() }
+func (e textError) Unwrap() error                { return e.err }
+func (e textError) MarshalText() ([]byte, error) { return []byte(e.err.Error()), nil }
+
 // ReplicaStats is how replication of a file stands, as the Status of
+
 // package replica says.
 type ReplicaStats struct {
 	// StagedTXID is the last TXID in the staging folder.
@@ -201,14 +243,15 @@ type ReplicaStats struct {
 // Stats gives the numbers of the driver in this process. It runs no SQL and
 // waits for no write: what it reads is counted with atomics as the driver
 // runs, and the list of files is held only while a connection opens or
-// closes. The numbers of a queue come from its last round of cleanup.
+// closes. The numbers of a queue come from its last round of cleanup, and
+// those of a Consume from what it holds as it runs.
 //
 // A program puts it on its status page as it is, as JSON for example:
 //
 //	json.NewEncoder(w).Encode(sqlite.Stats())
 func Stats() Report {
 	inUse, high := csqlite.Memory()
-	r := Report{Memory: MemoryStats{InUseBytes: inUse, HighWaterBytes: high}, Files: []FileStats{}}
+	r := Report{Memory: MemoryStats{InUseBytes: inUse, HighWaterBytes: high}, Files: []FileStats{}, Consumes: []ConsumeStats{}}
 	type open struct {
 		l            *writeLock
 		hits, misses int64
@@ -235,6 +278,16 @@ func Stats() Report {
 		r.Files = append(r.Files, f.l.report(f.hits, f.misses, f.queues))
 	}
 	slices.SortStableFunc(r.Files, func(a, b FileStats) int { return strings.Compare(a.Path, b.Path) })
+	for _, c := range queuehook.Consumes() {
+		s := ConsumeStats{
+			Path: c.Path, Table: c.Table, Queue: c.Queue, Sub: c.Sub, Dead: c.Dead,
+			Workers: int64(c.Workers), StuckWorkers: int64(c.Stuck), LastErrorAt: c.LastErrorAt, Errors: c.Errors,
+		}
+		if c.LastError != nil {
+			s.LastError = textError{c.LastError}
+		}
+		r.Consumes = append(r.Consumes, s)
+	}
 	return r
 }
 

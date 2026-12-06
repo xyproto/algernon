@@ -152,7 +152,11 @@ var allocationGranularity = sync.OnceValue(func() int64 {
 // read-only for every connection of the process, and so the database: the
 // open waits for it before it settles for reading only. And one that holds
 // the -shm while the last connection deletes it keeps the deleted file,
-// which Windows then lets nobody open, until it lets go.
+// which Windows then lets nobody open, until it lets go. It settles for
+// reading only when an open for writing fails while it has the file open
+// for reading, so that the file it reads is the one that cannot be
+// written. winHandleOpen settles after any failed open for writing, and
+// can end up reading only a new -shm that could be written.
 func openShmHandle(path string, readOnly bool) (h windows.Handle, ro bool, rc int) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -172,8 +176,30 @@ func openShmHandle(path string, readOnly bool) (h windows.Handle, ro bool, rc in
 				continue
 			}
 		}
+		if beforeShmReadOnlyOpenForTest != nil {
+			beforeShmReadOnlyOpenForTest()
+		}
 		h, err = windows.CreateFile(p, windows.GENERIC_READ, share, nil, windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
 		if err == nil {
+			if readOnly {
+				return h, true, OK
+			}
+			// The open for writing may have failed on another file than
+			// this one. A file being deleted refuses both opens
+			// (ERROR_ACCESS_DENIED), and when its holder lets go between
+			// them, the open for reading makes a new file, which can be
+			// written. While h is open the file cannot be deleted, as h
+			// does not share deleting, so the open for writing is asked
+			// again of the file h has.
+			w, err := windows.CreateFile(p, windows.GENERIC_READ|windows.GENERIC_WRITE, share, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+			if err == nil {
+				windows.CloseHandle(h)
+				return w, false, OK
+			}
+			if err == windows.ERROR_SHARING_VIOLATION && retryIO(&cnt, err) {
+				windows.CloseHandle(h)
+				continue
+			}
 			return h, true, OK
 		}
 		if !retryIO(&cnt, err) {
@@ -181,6 +207,11 @@ func openShmHandle(path string, readOnly bool) (h windows.Handle, ro bool, rc in
 		}
 	}
 }
+
+// beforeShmReadOnlyOpenForTest, when set, is called by openShmHandle
+// before it opens the -shm for reading, for a test to change the file
+// between the two opens.
+var beforeShmReadOnlyOpenForTest func()
 
 // sharedShmForTest makes every new node use the shared handle, as on a
 // network drive, as os_win's sqlite3_win_test_unc_locking.

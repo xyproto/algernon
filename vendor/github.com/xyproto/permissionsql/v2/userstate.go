@@ -3,9 +3,7 @@ package permissionsql
 import (
 	"errors"
 	"fmt"
-	"math/rand"
 	"net/http"
-	"time"
 
 	"github.com/xyproto/cookie/v2"      // For cookies
 	"github.com/xyproto/pinterface/v2"  // For interfaces
@@ -39,19 +37,18 @@ type UserState struct {
 	cookieSecret      string      // Secret for storing secure cookies
 	passwordAlgorithm string      // The hashing algorithm to utilize default: "bcrypt+" allowed: ("sha256", "bcrypt", "bcrypt+")
 	cookieTime        int64       // How long a cookie should last, in seconds
+	secureCookies     bool
 }
 
 // Create a new *UserState that can be used for managing users.
-// The random number generator will be seeded after generating the cookie secret.
 // A Host* for the local MariaDB/MySQL server will be created.
 func NewUserStateSimple() (*UserState, error) {
-	// connection string | initialize random generator after generating the cookie secret
 	return NewUserState(defaultConnectionString, true)
 }
 
 // Create a new *UserState that can be used for managing users.
 // connectionString may be on the form "username:password@host:port/database".
-// If randomseed is true, the random number generator will be seeded after generating the cookie secret (true is a good default value).
+// randomseed is unused. The cookie secret is random, use SetCookieSecret to keep it across restarts.
 func NewUserStateWithDSN(connectionString string, database_name string, randomseed bool) (*UserState, error) {
 	// Test connection
 	if err := db.TestConnectionHostWithDSN(connectionString); err != nil {
@@ -79,14 +76,7 @@ func NewUserStateWithDSN(connectionString string, database_name string, randomse
 	state.host = host
 
 	// For the secure cookies
-	// This must happen before the random seeding, or
-	// else people will have to log in again after every server restart
-	state.cookieSecret = cookie.RandomCookieFriendlyString(30)
-
-	// Seed the random number generator
-	if randomseed {
-		rand.Seed(time.Now().UnixNano())
-	}
+	state.cookieSecret = newCookieSecret()
 
 	// Cookies lasts for 24 hours by default. Specified in seconds.
 	state.cookieTime = 3600 * 24
@@ -105,7 +95,7 @@ func NewUserStateWithDSN(connectionString string, database_name string, randomse
 
 // Create a new *UserState that can be used for managing users.
 // connectionString may be on the form "username:password@host:port/database".
-// If randomseed is true, the random number generator will be seeded after generating the cookie secret (true is a good default value).
+// randomseed is unused. The cookie secret is random, use SetCookieSecret to keep it across restarts.
 func NewUserState(connectionString string, randomseed bool) (*UserState, error) {
 	// Test connection
 	if err := db.TestConnectionHost(connectionString); err != nil {
@@ -133,14 +123,7 @@ func NewUserState(connectionString string, randomseed bool) (*UserState, error) 
 	state.host = host
 
 	// For the secure cookies
-	// This must happen before the random seeding, or
-	// else people will have to log in again after every server restart
-	state.cookieSecret = cookie.RandomCookieFriendlyString(30)
-
-	// Seed the random number generator
-	if randomseed {
-		rand.Seed(time.Now().UnixNano())
-	}
+	state.cookieSecret = newCookieSecret()
 
 	// Cookies lasts for 24 hours by default. Specified in seconds.
 	state.cookieTime = 3600 * 24
@@ -271,8 +254,7 @@ func (state *UserState) SetUsernameCookie(w http.ResponseWriter, username string
 	}
 	// Create a cookie that lasts for a while ("timeout" seconds),
 	// this is the equivivalent of a session for a given username.
-	cookie.SetSecureCookiePath(w, "user", username, state.cookieTime, "/", state.cookieSecret)
-	return nil
+	return setUserCookie(w, username, state.cookieTime, state.cookieSecret, state.secureCookies)
 }
 
 // Get a list of all usernames.
@@ -581,11 +563,11 @@ func (state *UserState) SetMinimumConfirmationCodeLength(length int) {
 func (state *UserState) GenerateUniqueConfirmationCode() (string, error) {
 	const maxConfirmationCodeLength = 100 // when are the generated confirmation codes unreasonably long
 	length := minConfirmationCodeLength
-	confirmationCode := cookie.RandomHumanFriendlyString(length)
+	confirmationCode := newConfirmationCode(length)
 	for state.AlreadyHasConfirmationCode(confirmationCode) {
 		// Increase the length of the confirmationCode random string every time there is a collision
 		length++
-		confirmationCode = cookie.RandomHumanFriendlyString(length)
+		confirmationCode = newConfirmationCode(length)
 		if length > maxConfirmationCodeLength {
 			// This should never happen
 			return confirmationCode, ErrOutOfConfirmationCodes

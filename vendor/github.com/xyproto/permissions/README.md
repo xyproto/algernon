@@ -798,6 +798,6 @@ func main() {
 
 ## General information
 
-* Version: 1.1.2
+* Version: 1.1.4
 * License: BSD-3
 * Alexander F. Rødseth &lt;xyproto@archlinux.org&gt;
