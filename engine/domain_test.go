@@ -1,8 +1,9 @@
 package engine
 
 import (
-	"runtime"
 	"testing"
+
+	"github.com/xyproto/algernon/platformdep"
 )
 
 func TestDomainDirectory(t *testing.T) {
@@ -32,7 +33,7 @@ func TestDomainDirectory(t *testing.T) {
 		{"example.com ", "", false},
 		{"example.com\x00", "", false},
 	}
-	if runtime.GOOS == "windows" {
+	if platformdep.IsWindows {
 		tests = append(tests,
 			testCase{"C:", "", false},
 			testCase{"NUL", "", false},

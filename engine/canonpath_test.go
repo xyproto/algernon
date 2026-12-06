@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xyproto/algernon/platformdep"
 	"github.com/xyproto/pinterface/v2"
 )
 
@@ -141,5 +142,55 @@ func TestForbiddenWriterEmptyBody(t *testing.T) {
 	fw.finish()
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusForbidden)
+	}
+}
+
+func TestPermissionPath(t *testing.T) {
+	tests := []struct {
+		path    string
+		windows bool
+		want    string
+		ok      bool
+	}{
+		{"/admin/secret.lua", false, "/admin/secret.lua", true},
+		{"/admın/secret.lua", false, "/admin/secret.lua", true},
+		{"/ſecret/x", false, "/secret/x", true},
+		{"/Keys/x", false, "/keys/x", true},
+		{"/résumé.html", false, "/résumé.html", true},
+		{"/admin./secret.lua", false, "/admin./secret.lua", true},
+		{"/admin./secret.lua", true, "/admin/secret.lua", true},
+		{"/admin .../secret.lua", true, "/admin/secret.lua", true},
+		{"/admin::$INDEX_ALLOCATION/secret.lua", true, "/admin/secret.lua", true},
+		{"/PROTEC~1/secret.lua", true, "", false},
+		{"/PROTEC~1/secret.lua", false, "/PROTEC~1/secret.lua", true},
+		{"/backup~/file.txt", true, "/backup~/file.txt", true},
+		{"/a-very-long~1/file.txt", true, "/a-very-long~1/file.txt", true},
+	}
+	for _, tt := range tests {
+		got, ok := permissionPath(tt.path, tt.windows)
+		if got != tt.want || ok != tt.ok {
+			t.Errorf("permissionPath(%q, %v) = %q, %v, want %q, %v", tt.path, tt.windows, got, ok, tt.want, tt.ok)
+		}
+	}
+}
+
+func TestPermissionMiddlewareFoldedPath(t *testing.T) {
+	ac := &Config{perm: &prefixPerm{rejectPrefixes: []string{"/admin", "/data"}}}
+	for _, p := range []string{"/adm%C4%B1n/secret.lua", "/ADM%C4%B1N/secret.lua", "/%5cadmin%5csecret.lua"} {
+		if strings.Contains(p, "%5c") && !platformdep.IsWindows {
+			continue
+		}
+		var seen string
+		w := httptest.NewRecorder()
+		serveWithGuards(ac, &seen).ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		if w.Code != http.StatusForbidden || seen != "" {
+			t.Errorf("GET %s gave status %d and reached the handler as %q", p, w.Code, seen)
+		}
+	}
+	var seen string
+	w := httptest.NewRecorder()
+	serveWithGuards(ac, &seen).ServeHTTP(w, httptest.NewRequest("GET", "/public.txt", nil))
+	if w.Code == http.StatusForbidden || seen != "/public.txt" {
+		t.Errorf("GET /public.txt gave status %d", w.Code)
 	}
 }

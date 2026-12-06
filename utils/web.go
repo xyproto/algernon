@@ -4,10 +4,11 @@ import (
 	"net"
 	"net/http"
 	"path"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/xyproto/algernon/platformdep"
 )
 
 // The IP addresses of this machine are cached for this long, since looking
@@ -24,7 +25,7 @@ var (
 // and adds a leading slash. A trailing slash is kept, since it tells
 // directories and files apart.
 func CanonicalURLPath(p string) string {
-	if runtime.GOOS == "windows" {
+	if platformdep.IsWindows {
 		// Backslash is a path separator here, and must not survive cleaning
 		p = strings.ReplaceAll(p, "\\", "/")
 	}
