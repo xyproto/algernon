@@ -59,7 +59,7 @@ func walNow(c *conn) (frames, salt uint32, ok bool) {
 // which holds the write lock l and has just committed: restartWAL then
 // looks closer. l.mu is held.
 func (c *conn) walOver(l *writeLock, frames int64) bool {
-	if c.walLimit <= 0 || c.replicated || c.closed || c.bad {
+	if c.walLimit <= 0 || l.replOn || c.closed || c.bad {
 		return false
 	}
 	size := l.walPage
@@ -79,10 +79,14 @@ func (c *conn) walOver(l *writeLock, frames int64) bool {
 // the write lock l and is out of any write transaction. It is called without
 // l.mu.
 func (c *conn) restartWAL(l *writeLock) {
+	if l.probe(l.path) {
+		return
+	}
 	// The page size changes only outside WAL mode. It is read at each try,
-	// which are few.
-	size, err := pragmaInt(c.c, "page_size")
-	if err != nil || size <= 0 {
+	// which are few, and read as PRAGMA page_size reads it, with no
+	// statement.
+	size := int64(c.c.PageSize())
+	if size <= 0 {
 		return
 	}
 	l.walPage = size
@@ -103,7 +107,7 @@ func (c *conn) restartWAL(l *writeLock) {
 		return
 	}
 	start := time.Now()
-	_, _, err = c.c.Checkpoint(csqlite.CheckpointRestart)
+	_, _, err := c.c.Checkpoint(csqlite.CheckpointRestart)
 	l.n.checkpoints.Add(1)
 	l.n.checkpointTime.Add(int64(time.Since(start)))
 	c.c.BusyTimeout(was)

@@ -9,6 +9,7 @@ package sqlite
 
 import (
 	"errors"
+	"fmt"
 	"os"
 
 	"github.com/liustack/sqlite/internal/queuehook"
@@ -36,6 +37,10 @@ func signalOfConn(driverConn any) (*queuehook.Signal, error) {
 	c, ok := driverConn.(*conn)
 	if !ok {
 		return nil, errors.New("sqlite: not a connection of github.com/liustack/sqlite")
+	}
+	if c.connector.opts.auth != nil {
+		// The SQL of the queue would meet the program's rules.
+		return nil, fmt.Errorf("sqlite: %w", queuehook.ErrRuled)
 	}
 	if c.wl == nil {
 		return nil, errors.New("sqlite: the database has no file")

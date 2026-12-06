@@ -67,6 +67,14 @@ type File struct {
 	dirty    int64  // a rollback journal: the first byte written since its last good sync
 	stopped  bool   // a rollback journal whose sync failed: see journal_unix.go
 	shm      *shm
+	// ckptDone lets go of what CheckpointGuard took for the checkpoint
+	// lock this File holds, nil for none.
+	ckptDone func()
+	// exclDone lets go of what ExclusiveGuard took for the EXCLUSIVE lock
+	// this File holds, nil for none.
+	exclDone func()
+	// onWriteLock runs once the File took WAL_WRITE_LOCK (SetOnWriteLock).
+	onWriteLock func() error
 
 	// Space for the argument of fstat, so that the calls made for every
 	// page do not allocate.
@@ -321,6 +329,9 @@ func retry(fn func() error) error {
 // The locks the File holds are released, and those of other Files of the
 // database are kept. Closing twice is harmless.
 func (f *File) Close() int {
+	if ioWatch.Load() != nil {
+		defer watchIO(f.path, OpClose, time.Now())
+	}
 	if f.shm != nil {
 		f.ShmUnmap(false)
 	}
@@ -623,6 +634,9 @@ func (f *File) DeviceCharacteristics() int {
 
 // Delete deletes name, and syncs its directory when syncDir is set.
 func Delete(name string, syncDir bool) int {
+	if ioWatch.Load() != nil {
+		defer watchIO(name, OpDelete, time.Now())
+	}
 	err := retry(func() error { return unix.Unlink(name) })
 	if err == unix.ENOENT {
 		return IOErrDeleteNoent

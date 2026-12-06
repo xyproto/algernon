@@ -50,6 +50,10 @@ func putInt(p uintptr, v int) { *(*int32)(at(p)) = int32(v) }
 // host_open opens a file. a is engine/host.h's struct host_open_args.
 func host_open(sp, name, flags, a uintptr) (ret uintptr) {
 	defer failWith(sp, &ret, sqliteIOErr)
+	if err := vfs.CheckOpen(fileName(name), i32(flags)); err != nil {
+		openRefused(sp, err)
+		return sqliteCantOpen
+	}
 	f, out, r := vfs.OpenWith(fileName(name), i32(flags), vfs.OpenOptions{
 		ModeOf:      cstring(*(*uintptr)(at(a))),
 		ReadOnlyShm: *(*int32)(at(a + 16)) != 0,

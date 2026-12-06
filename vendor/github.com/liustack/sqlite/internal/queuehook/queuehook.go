@@ -10,6 +10,7 @@ package queuehook
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -156,9 +157,14 @@ func (s *Signal) Fire() {
 }
 
 // Of gives the Signal of the main database file of a connection of the
-// driver, as sql.Conn.Raw hands it over. It fails for anything else, and
-// for a database that has no file.
+// driver, as sql.Conn.Raw hands it over. It fails for anything else, for a
+// database that has no file, and with ErrRuled under its error for a
+// connection with an authorizer of the program (sqlite.WithAuthorizer).
 var Of func(driverConn any) (*Signal, error)
+
+// ErrRuled is under the error of Of for a connection with an authorizer of
+// the program, which the SQL of a queue would meet.
+var ErrRuled = errors.New("a queue needs a *sql.DB without an authorizer (WithAuthorizer): give it the program's own *sql.DB of the file")
 
 // Register gives the Queue of the queue name in table, of the main database
 // file of a connection of the driver, as sql.Conn.Raw hands it over: in the

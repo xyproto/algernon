@@ -106,8 +106,10 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/liustack/sqlite/internal/csqlite"
@@ -160,6 +162,10 @@ type Connector struct {
 	// queues are the queues opened on the database of the connector, for
 	// Stats (queuehook.Register).
 	queues queuehook.Queues
+	// closers are run by Close, in order (onClose). closed says Close ran.
+	closeMu sync.Mutex
+	closers []*func() error
+	closed  bool
 }
 
 // NewConnector parses dsn, for sql.OpenDB. Its connections get what
@@ -246,58 +252,72 @@ func (c *Connector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	conn := &conn{c: cc, begin: c.begin, key: c.key, walLimit: c.walLimit, sharedMemory: c.sharedMemory(), queues: &c.queues}
+	conn := &conn{c: cc, begin: c.begin, key: c.key, walLimit: c.walLimit, sharedMemory: c.sharedMemory(), queues: &c.queues, connector: c}
+	// A connection that does not open is ended as any connection is, also
+	// when its init panics: a PRAGMA of the DSN, or an init, that failed
+	// with a write transaction open holds the write lock, which goes back
+	// once SQLite holds nothing of the file.
+	ok := false
+	defer func() {
+		if !ok {
+			conn.Close()
+		}
+	}()
 	// A PRAGMA of the DSN may wait for a lock.
 	conn.waitCtx = ctx
-	err = c.setUp(conn)
-	conn.waitCtx = nil
+	conn.settingUp = true
+	alone, err := c.setUp(conn)
+	conn.waitCtx, conn.settingUp = nil, false
 	if err != nil {
-		err = ctxErr(ctx, err)
-		cc.Close()
-		conn.forgetLocks()
-		if conn.wl != nil {
-			closeWriteLock(conn.wl, conn)
-		}
-		for _, a := range conn.attached {
-			closeWriteLock(a.l, nil)
-		}
+		return nil, ctxErr(ctx, err)
+	}
+	// The init writes as the program does, and the connection stays alone
+	// until its rules are on.
+	if err := c.activate(ctx, conn); err != nil {
 		return nil, err
 	}
+	conn.alone = alone || c.opts.alone()
+	ok = true
 	return conn, nil
 }
 
-// setUp makes conn, just opened, what the connector says.
-func (c *Connector) setUp(conn *conn) error {
+// setUp makes conn, just opened, what the connector says. alone says conn
+// runs differently from the others of its key, so that it never merges:
+// Connect makes it conn.alone once the init and the rules are on too.
+func (c *Connector) setUp(conn *conn) (alone bool, err error) {
 	cc := conn.c
 	// A write of a PRAGMA below gives the lock back as any write does, which
 	// would run a batch of the queue on this connection, with the PRAGMAs
-	// after it not applied yet. alone, until the end of setUp sets it.
+	// after it not applied yet. alone, until Connect sets it.
 	conn.alone = true
 	var attached bool
 	if path := cc.Filename("main"); path != "" {
-		var err error
-		if conn.wl, attached, err = openWriteLock(path, conn); err != nil {
-			return err
+		if conn.wl, err = openWriteLock(path, conn); err != nil {
+			return false, err
 		}
+		// Another process may replicate the file: the connection then
+		// writes as its replicator needs.
+		conn.wl.probe(path)
+		conn.wl.mu.Lock()
+		attached, conn.replGen = conn.wl.replOn, conn.wl.replGen.Load()
+		conn.wl.mu.Unlock()
 		cc.SetBusy(conn.busyWait, conn.noteLock)
 	} else {
 		cc.SetBusy(conn.busyWait, nil)
 	}
 	if attached {
 		// The replicator runs every checkpoint, after it has read the
-		// frames (replhook.Attach), also against the PRAGMAs of the
+		// frames (replhook.AttachOpen), also against the PRAGMAs of the
 		// connector.
-		if err := cc.Exec("PRAGMA wal_autocheckpoint=0"); err != nil {
-			return err
+		if err := conn.replicate(true); err != nil {
+			return false, err
 		}
-		cc.SetGuard(true)
-		conn.replicated = true
 	}
 	if err := c.opts.setUp(cc); err != nil {
-		return err
+		return false, err
 	}
 	if err := cc.BusyTimeout(5000); err != nil {
-		return err
+		return false, err
 	}
 	for i, p := range c.pragmas {
 		var err error
@@ -307,33 +327,35 @@ func (c *Connector) setUp(conn *conn) error {
 			err = conn.execPragma(p)
 		}
 		if err != nil {
-			return fmt.Errorf("sqlite: %s: %w", p, err)
+			return false, fmt.Errorf("sqlite: %s: %w", p, err)
 		}
 		// PRAGMA busy_timeout puts SQLite's own busy handler back.
 		cc.InstallBusy()
 	}
 	// A PRAGMA of the DSN may be followed by other statements, ATTACH too.
 	if err := conn.syncAttached(); err != nil {
-		return err
+		return false, err
 	}
 	conn.changed()
 	if err := c.choose(conn); err != nil {
-		return err
+		return false, err
 	}
 	// A connection SQLite opened read-only, as when the file is, runs
 	// differently from the others of its key. So does one the DSN gave
 	// defer_foreign_keys, which SQLite turns off at the end of each
 	// transaction: connections that had one and connections that had none
 	// differ.
-	conn.alone = cc.ReadOnly()
-	if len(c.pragmas) > 0 && !conn.alone {
+	if cc.ReadOnly() {
+		return true, nil
+	}
+	if len(c.pragmas) > 0 {
 		dfk, err := pragmaInt(cc, "defer_foreign_keys")
 		if err != nil {
-			return err
+			return false, err
 		}
-		conn.alone = dfk != 0
+		return dfk != 0, nil
 	}
-	return nil
+	return false, nil
 }
 
 // choose gives conn what the driver chooses where the DSN says nothing:
@@ -627,6 +649,40 @@ func pragmaInt(c *csqlite.Conn, name string) (int64, error) {
 		return 0, err
 	}
 	return s.ColumnInt64(0), nil
+}
+
+// Close runs what package replica set to run as the database closes, as it
+// ends replication: database/sql calls it from DB.Close, once the
+// connections that are not in use are closed.
+func (c *Connector) Close() error {
+	c.closeMu.Lock()
+	fs := c.closers
+	c.closers = nil
+	c.closed = true
+	c.closeMu.Unlock()
+	var errs []error
+	for _, f := range fs {
+		errs = append(errs, (*f)())
+	}
+	return errors.Join(errs...)
+}
+
+// onClose makes Close run f, until remove. ok is false, and f never runs,
+// when Close ran already.
+func (c *Connector) onClose(f func() error) (remove func(), ok bool) {
+	p := &f
+	c.closeMu.Lock()
+	if c.closed {
+		c.closeMu.Unlock()
+		return nil, false
+	}
+	c.closers = append(c.closers, p)
+	c.closeMu.Unlock()
+	return func() {
+		c.closeMu.Lock()
+		c.closers = slices.DeleteFunc(c.closers, func(q *func() error) bool { return q == p })
+		c.closeMu.Unlock()
+	}, true
 }
 
 // Driver is the driver of the connector.

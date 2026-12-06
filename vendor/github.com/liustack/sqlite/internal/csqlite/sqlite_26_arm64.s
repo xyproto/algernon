@@ -24329,7 +24329,7 @@ TEXT ·fkScanChildren_block(SB), $264-16
 	WORD $0xaa0e03e8
 	WORD $0x54000560
 	WORD $0x394001c8
-	WORD $0x3400cf88
+	WORD $0x3400cd68
 	WORD $0x910005c9
 	WORD $0xcb0a01c8
 	WORD $0xf240093f
@@ -24632,7 +24632,7 @@ TEXT ·fkScanChildren_block(SB), $264-16
 	WORD $0xb9014aa9
 	WORD $0xb9409508
 	WORD $0x6b08013f
-	WORD $0x5400a74c
+	WORD $0x5400a78c
 	WORD $0x9102c1d4
 	WORD $0x910121d5
 	WORD $0xf90007f4
@@ -25969,6 +25969,8 @@ TEXT ·fkScanChildren_block(SB), $264-16
 	WORD $0x17fffb63
 	MOVD $·engine_rodata+32544(SB), R9
 	WORD $0x17fffb18
+	WORD $0xaa0e03e9
+	WORD $0x17fffa16
 	WORD $0xf9407ff5
 	WORD $0xb8040dc8
 	MOVD $·engine_rodata+36323(SB), R22
@@ -25983,10 +25985,8 @@ TEXT ·fkScanChildren_block(SB), $264-16
 	WORD $0xf9407ff5
 	WORD $0xf94087ee
 	WORD $0xb94036a8
-	WORD $0x34ff59c8
-	WORD $0x17fffaf3
-	WORD $0xaa0e03e9
-	WORD $0x17fffa05
+	WORD $0x34ff5988
+	WORD $0x17fffaf1
 	WORD $0xaa0803f7
 	WORD $0xf9400108
 	WORD $0xf94087ee

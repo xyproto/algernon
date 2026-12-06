@@ -60,6 +60,9 @@ type stmt struct {
 	// held are the parameters the last bind gave text or a BLOB, of which
 	// SQLite keeps a copy until the parameter is bound again (letGo).
 	held []int
+	// t counts its calls for TrackSQL (sqlstats.go), nil until it ran one
+	// while TrackSQL was on.
+	t *tracker
 }
 
 // columns reads the names and declared types of the columns, once for each
@@ -101,6 +104,9 @@ func (s *stmt) Close() error {
 		s.once = true
 		return nil
 	}
+	if s.t != nil {
+		s.untrack()
+	}
 	err := s.s.Finalize()
 	s.s = nil
 	s.c.unlink(s)
@@ -127,6 +133,9 @@ func named(args []driver.Value) []driver.NamedValue {
 
 func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
 	defer s.c.unmark()
+	if err := s.c.checkReplication(); err != nil {
+		return nil, s.c.noteErr(err)
+	}
 	r, err := s.exec(ctx, args)
 	if err != nil {
 		return nil, s.c.noteErr(err)
@@ -136,6 +145,9 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 
 func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (*result, error) {
 	c := s.c
+	if sqlTrack.Load() && !c.tracking {
+		return s.execTracked(ctx, args) // which runs exec with c.tracking set
+	}
 	if s.s == nil {
 		return nil, errStmtClosed
 	}
@@ -255,7 +267,13 @@ func (s *stmt) step(ctx context.Context) (res *result, stepped bool, err error) 
 }
 
 func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	if sqlTrack.Load() {
+		return s.queryTracked(ctx, args)
+	}
 	defer s.c.unmark()
+	if err := s.c.checkReplication(); err != nil {
+		return nil, s.c.noteErr(err)
+	}
 	r, err := s.query(ctx, args)
 	if err != nil {
 		return nil, s.c.noteErr(err)
@@ -514,6 +532,9 @@ type rows struct {
 	s    *stmt
 	ctx  context.Context
 	stop func()
+	// t counts the call of a query TrackSQL counts (sqlstats.go), nil for
+	// the others: they pay a nil check per row.
+	t *tracker
 	// first says query stepped to the first row and NextRow has not yet
 	// given it.
 	first bool
@@ -555,6 +576,9 @@ func (r *rows) Close() error {
 	r.stop()
 	r.s.rows = nil
 	err := r.s.s.Reset()
+	if r.t != nil {
+		return r.closeTracked(err)
+	}
 	r.s.c.endWrite()
 	if r.s.once {
 		if ferr := r.s.Close(); err == nil {
@@ -581,6 +605,9 @@ func (r *rows) NextRow() error {
 		if r.done {
 			return io.EOF
 		}
+		if r.t != nil {
+			r.t.q.rows++
+		}
 		return nil
 	}
 	if r.done {
@@ -589,11 +616,17 @@ func (r *rows) NextRow() error {
 	row, err := r.s.s.Step()
 	if err != nil {
 		r.end()
+		if r.t != nil {
+			r.t.q.failed = true
+		}
 		return r.s.c.noteErr(ctxErr(r.ctx, err))
 	}
 	if !row {
 		r.end()
 		return io.EOF
+	}
+	if r.t != nil {
+		r.t.q.rows++
 	}
 	return nil
 }

@@ -423,13 +423,13 @@ func (node *shmNode) lockDMS() int {
 	return OK
 }
 
-// ShmLock locks or unlocks n slots of the wal-index from offset, as
+// shmLock locks or unlocks n slots of the wal-index from offset, as
 // os_unix's unixShmLock. flags is SQLITE_SHM_LOCK or SQLITE_SHM_UNLOCK with
 // SQLITE_SHM_SHARED or SQLITE_SHM_EXCLUSIVE. A shared lock is on one slot.
 // SQLite never asks for a lock it holds, nor moves a slot between shared
 // and exclusive without unlocking it first. s.shared and s.excl are only
 // read and written by the connection.
-func (f *File) ShmLock(offset, n, flags int) int {
+func (f *File) shmLock(offset, n, flags int) int {
 	s := f.shm
 	if s == nil {
 		return IOErrShmLock
@@ -907,12 +907,16 @@ func (f *File) ShmUnmap(remove bool) int {
 	if s == nil {
 		return OK
 	}
+	if ioWatch.Load() != nil {
+		defer watchIO(s.node.path, OpShmUnmap, time.Now())
+	}
 	f.shm = nil
 	node := s.node
 	node.mu.Lock()
 	if held := s.shared | s.excl; held != 0 {
 		s.unlock(0, ShmNLock, held)
 	}
+	f.ckptLetGo()
 	if f.lock >= LockExclusive {
 		node.excl = false
 	}

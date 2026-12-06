@@ -22,6 +22,13 @@ const (
 	OpTruncate
 	// OpRead is told to SetIOWatch only: SetFault is not asked of reads.
 	OpRead
+	// OpClose, OpDelete and OpShmUnmap are told to SetIOWatch only: the
+	// close of a File, the delete of a file, and the detach of a File from
+	// its wal-index, which the last one of the process unmaps, closes and
+	// may delete.
+	OpClose
+	OpDelete
+	OpShmUnmap
 )
 
 // fault is the function SetFault set, nil when none is.
@@ -57,10 +64,11 @@ func faultOn(path string, op Op) int {
 // ioWatch is the function SetIOWatch set, nil when none is.
 var ioWatch atomic.Pointer[func(path string, op Op, start time.Time, took time.Duration)]
 
-// SetIOWatch has every read, write, sync and truncate of a file told to f
-// once it returns: the name the file was opened with, the operation, when
-// it began and how long it took, the function SetFault set included, and
-// for a write or truncate of a WAL the wait for a sync of it. It is for
+// SetIOWatch has every read, write, sync and truncate of a file, and each
+// close, delete and detach from a wal-index, told to f once it returns:
+// the name the file was opened with, the operation, when it began and how
+// long it took, the function SetFault set included, and for a write or
+// truncate of a WAL the wait for a sync of it. It is for
 // tests that must tell a commit the disk held from one the code held. nil
 // turns it off.
 func SetIOWatch(f func(path string, op Op, start time.Time, took time.Duration)) {

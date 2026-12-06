@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"strings"
 )
 
 // What the replicator (replica/internal/capture) needs of a connection.
@@ -29,21 +30,50 @@ const guarded = 8
 // SetGuard makes the connection refuse the PRAGMAs that would take the
 // checkpoints of its main database from the replicator: wal_checkpoint,
 // wal_autocheckpoint, journal_mode other than WAL and locking_mode other
-// than NORMAL.
+// than NORMAL. SQLite refuses them as it prepares them, so a change expires
+// the statements of the connection: each is prepared again before it next
+// starts (one running goes on to its end), and one that is refused then
+// fails with the error of a refused PRAGMA.
 func (c *Conn) SetGuard(on bool) {
 	w := (*int32)(at(c.classifyWord() + 16))
+	was := *w != 0
 	*w = 0
 	if on {
 		*w = 1
 	}
+	if was != on && c.brokenErr() == nil {
+		// Installing the authorizer again expires the statements
+		// (sqlite3_set_authorizer).
+		go_classify(c.sp, c.db, c.classifyWord())
+	}
 }
 
-// guardErr is the error of a statement goClassify refused, or nil.
-func (c *Conn) guardErr(r int32) error {
-	if r == OK || *(*int32)(at(c.classifyWord()))&guarded == 0 {
-		return nil
+// takeRefusal takes, for the error r of the call (errOf), the error of the
+// authorizer of the program and the refusal of goClassify of a PRAGMA a
+// replicated database must not run, so that neither is left for a later
+// call: Exec and Prepare clear the word of goClassify, a Step does not, and
+// SQLite may go on past a refused statement it prepared beneath another.
+// authErr is nil unless its denial made r, the last error SQLite found:
+// SQLITE_AUTH, which a later error of the statement replaces with
+// SQLITE_ERROR (sqlite3ErrorMsg), or for a function SQLITE_ERROR with the
+// message of its denial (funcDenied). An error of another cause in the same
+// call, past a denial SQLite went on from, is not the authorizer's.
+func (c *Conn) takeRefusal(r int) (authErr error, guardedNow bool) {
+	authErr, c.st.authErr = c.st.authErr, nil
+	switch {
+	case r&0xff == sqliteAuth:
+	case r&0xff == sqliteError && c.st.authFunc && c.db != 0 &&
+		strings.HasPrefix(cstring(sqlite3_errmsg(c.sp, c.db)), funcDenied):
+	default:
+		authErr = nil
 	}
-	return &Error{code: int(r), msg: guardedMsg, err: ErrGuarded}
+	if c.st.base == 0 {
+		return authErr, false
+	}
+	w := (*int32)(at(c.classifyWord()))
+	guardedNow = *w&guarded != 0
+	*w &^= guarded
+	return authErr, guardedNow
 }
 
 // WALHeader is the header of the WAL a read transaction reads: struct
@@ -160,3 +190,133 @@ func (c *Conn) Checkpoint(mode int) (log, ckpt int, err error) {
 	log, ckpt = int(*(*int32)(at(pLog))), int(*(*int32)(at(pCkpt)))
 	return log, ckpt, c.errOf(int(r)) // not c.err: see Spent
 }
+
+// Backup copies the main database of src into the main database of c, all
+// of it in one step (sqlite3_backup_step with -1). In WAL mode it is one
+// write transaction of c: a reader of c's database sees the database before
+// it or after it. SQLite gives the schema cookie of c's database the value
+// it had plus one, not the one of src. It fails when c has a transaction
+// open, and in WAL mode when the page sizes of the two differ.
+//
+// held, when not nil, runs once the backup holds the write transaction of
+// c's database, before it copies anything: no connection, of any process,
+// can commit to it meanwhile. An error of held gives up the backup, which
+// wrote nothing, and is returned. With held, a source with no page is
+// refused before anything is written.
+func (c *Conn) Backup(src *Conn, held func() error) error {
+	if err := c.brokenErr(); err != nil {
+		return err
+	}
+	if err := src.brokenErr(); err != nil {
+		return err
+	}
+	if held != nil {
+		// From a source with no page, the step of zero pages below ends the
+		// backup: it writes an empty database over c's before held runs.
+		n, err := src.pageCount()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return &Error{code: 1, msg: "the database to copy has no page"}
+		}
+	}
+	a := c.args()
+	main := a.str("main")
+	b := sqlite3_backup_init(a.top, c.db, main, src.db, main)
+	if b == 0 {
+		return c.err(int(int32(sqlite3_extended_errcode(a.top, c.db))))
+	}
+	if held != nil {
+		// Zero pages: it begins the write transaction and copies nothing.
+		// Done would say it copied the whole source, which has pages.
+		if r := int32(sqlite3_backup_step(a.top, b, 0)); r != OK {
+			sqlite3_backup_finish(a.top, b)
+			if r == Done {
+				return &Error{code: 1, msg: "the backup ended before it held the write transaction"}
+			}
+			return c.err(int(r))
+		}
+		if err := held(); err != nil {
+			sqlite3_backup_finish(a.top, b)
+			return err
+		}
+	}
+	r := int32(sqlite3_backup_step(a.top, b, ^uintptr(0)))
+	f := int32(sqlite3_backup_finish(a.top, b))
+	if r != Done {
+		return c.err(int(r))
+	}
+	return c.err(int(f))
+}
+
+// pageCount is the size of the main database of c in pages, as PRAGMA
+// page_count gives it.
+func (c *Conn) pageCount() (int64, error) {
+	s, _, err := c.Prepare("PRAGMA main.page_count")
+	if err != nil {
+		return 0, err
+	}
+	defer s.Finalize()
+	row, err := s.Step()
+	if err != nil {
+		return 0, err
+	}
+	if !row {
+		return 0, &Error{code: 1, msg: "PRAGMA page_count gave no row"}
+	}
+	return s.ColumnInt64(0), nil
+}
+
+// NoCheckpointOnClose makes c leave the WAL as it is when it closes as the
+// last connection of the database, where SQLite would checkpoint it and
+// delete it (SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE).
+func (c *Conn) NoCheckpointOnClose() error {
+	if err := c.brokenErr(); err != nil {
+		return err
+	}
+	a := c.args()
+	// The variable arguments, as the engine takes them: an int, 1, and a
+	// null int*, each in a slot of 8 bytes.
+	p := a.space(16)
+	*(*uintptr)(at(p)) = 1
+	*(*uintptr)(at(p + 8)) = 0
+	return c.err(int(int32(sqlite3_db_config(a.top, c.db, dbconfigNoCkptOnClose, p))))
+}
+
+// dbconfigNoCkptOnClose is SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE.
+const dbconfigNoCkptOnClose = 1006
+
+// OnWALWriteLock makes f run each time c takes the write lock of the WAL of
+// its main database, once it holds it, until OnWALWriteLock(nil): while f
+// runs, no connection of any process commits to that WAL. It runs on the
+// goroutine that runs the C of c, inside the call of c that takes the
+// lock, and may use other connections, not c. When f returns an error or
+// panics, the lock goes and the call of c fails with SQLITE_IOERR_SHMLOCK
+// (vfs.File.SetOnWriteLock). The main database of c is a file, opened with
+// no VFS named: it fails for one in memory.
+func (c *Conn) OnWALWriteLock(f func() error) error {
+	if err := c.brokenErr(); err != nil {
+		return err
+	}
+	if c.Filename("main") == "" {
+		return &Error{code: 1, msg: "the main database is not a file"}
+	}
+	a := c.args()
+	p := a.word()
+	z := a.str("main")
+	if r := int32(sqlite3_file_control(a.top, c.db, z, fcntlFilePointer, p)); r != OK {
+		return c.errOf(int(r))
+	}
+	file := *(*uintptr)(at(p))
+	if file == 0 {
+		return &Error{code: 1, msg: "the main database is not open"}
+	}
+	// struct GoFile of engine/os.c: the sqlite3_file, one pointer, then
+	// the handle of the Go file.
+	files.get(uintptr(*(*int64)(at(file + 8)))).SetOnWriteLock(f)
+	return nil
+}
+
+// fcntlFilePointer is SQLITE_FCNTL_FILE_POINTER.
+const fcntlFilePointer = 7

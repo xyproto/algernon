@@ -46,7 +46,9 @@ type conn struct {
 	wake        bool
 	busyTimeout time.Duration
 	walLimit    int64            // the WAL is started over once it is longer, in bytes: 0 for never (wallimit.go)
-	replicated  bool             // the file was replicated when the connection opened: its replicator checkpoints
+	replicated  bool             // the connection is set up for replication of its file: its replicator checkpoints (replhook.go)
+	replGen     uint32           // the writeLock.replGen it was set up for
+	walWas      int64            // the wal_autocheckpoint it had before it was set up for replication
 	attached    []attachment     // the files attached to the connection (replhook.go)
 	walEvery    int64            // an automatic checkpoint each so many frames of WAL: 0 for none (checkpoint.go)
 	walSQLite   bool             // SQLite runs the automatic checkpoints of the connection, not the driver
@@ -63,14 +65,35 @@ type conn struct {
 	// key is the connector's key: group commit merges only between
 	// connections of one key (writer.go).
 	key string
+	// connector is the connector that opened the connection, whose Close
+	// runs what replhook.Bind was given.
+	connector *Connector
+	// settingUp says the connection runs what its connector sets up as it
+	// opens: a write of a PRAGMA of the DSN is not a write of the program
+	// (writeLock.wrote).
+	settingUp bool
+	// holdFrames and holdSalt are the WAL as the connection took the write
+	// lock, while the file was not known to be written (walMoved): holdOK
+	// is false when the connection had not read the WAL then.
+	holdFrames, holdSalt uint32
+	holdOK               bool
 	// chosen says the driver chose begin, BEGIN IMMEDIATE: the DSN has no
 	// _txlock. A connection with PRAGMA query_only on, which cannot write,
 	// then starts its transactions with BEGIN: BEGIN IMMEDIATE would wait
 	// for the write lock, and SQLite refuses it.
 	chosen bool
 	// alone says the connection never merges from the start: SQLite opened it
-	// read-only, or its DSN turns defer_foreign_keys on. See private.
+	// read-only, its DSN turns defer_foreign_keys on, or its connector has an
+	// authorizer or a limit on the size of a program (options.alone). See
+	// private.
 	alone bool
+	// ruled says the connection has the authorizer of its connector
+	// (WithAuthorizer): its BeginTx checks what the authorizer did to BEGIN,
+	// and it runs no write of a queue.
+	ruled bool
+	// limited says the connector sets LimitLength or LimitSQLLength, which
+	// the name of an attached database must fit (schemaFits).
+	limited bool
 	// readOnlyTx says a read-only transaction is open: it takes no write
 	// lock.
 	readOnlyTx bool
@@ -91,6 +114,13 @@ type conn struct {
 	heldRollbacks uint32
 	runTime       time.Duration
 	hits, misses  atomic.Int64
+
+	// For TrackSQL (sqlstats.go): tracking says the write that runs now is
+	// counted, waited is the time the call waited for the write lock, or in
+	// the queue until a batch took its statement, and taken is when a batch
+	// of another connection took it (clock), 0 when none did.
+	tracking      bool
+	waited, taken time.Duration
 }
 
 var (
@@ -153,11 +183,19 @@ func (c *conn) prepareOne(ctx context.Context, query string) (*csqlite.Stmt, str
 // statements kept for queries and writes go: they were prepared with the
 // settings of before. The connection keeps no write after that (keepsWrite).
 //
+// For the same reason c is set up for the replication of its file as it is
+// now before each prepare (checkReplication), not only as a call starts: a
+// PRAGMA the guard refuses would change the connection even so, and
+// replication may start during a call, between two statements of an Exec.
+//
 // Preparing reads the schema the first time, and after it changed, and
 // that waits for a lock: a ctx that is done ends the wait (busyWait).
 func (c *conn) prepare(ctx context.Context, query string) (*csqlite.Stmt, string, error) {
 	if c.closed {
 		return nil, "", driver.ErrBadConn
+	}
+	if err := c.checkReplication(); err != nil {
+		return nil, "", err
 	}
 	c.waitCtx = ctx
 	s, tail, err := c.c.Prepare(query)
@@ -230,8 +268,9 @@ func (c *conn) Close() error {
 		broken := c.c.Broken()
 		if !broken && !c.c.AutoCommit() && (controlFault == nil || controlFault(c, "ROLLBACK") == nil) {
 			// A transaction that would not roll back made c bad. Try once
-			// more before the lock goes on.
-			c.c.Exec("ROLLBACK")
+			// more before the lock goes on, without asking the authorizer:
+			// no rule keeps the lock.
+			c.c.RollbackUnasked()
 		}
 		if !broken && c.c.AutoCommit() {
 			c.wl.release(c)
@@ -251,7 +290,7 @@ func (c *conn) Close() error {
 	c.forgetLocks()
 	// Once the files are closed: until then they are open.
 	for _, a := range c.attached {
-		closeWriteLock(a.l, nil)
+		dropAttachment(a.l)
 	}
 	return err
 }
@@ -261,6 +300,9 @@ func (c *conn) Begin() (driver.Tx, error) {
 }
 
 func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	if err := c.checkReplication(); err != nil {
+		return nil, c.noteErr(err)
+	}
 	t, err := c.beginTx(ctx, opts)
 	return t, c.noteErr(err)
 }
@@ -271,6 +313,11 @@ func (c *conn) beginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	}
 	if c.retired() {
 		return nil, c.refusal()
+	}
+	if c.ruled && !c.c.AutoCommit() {
+		// A SAVEPOINT of the program opened one, and a BEGIN the
+		// authorizer ignored would leave the program in it.
+		return nil, errTxOpen
 	}
 	t := &tx{c: c, readOnly: opts.ReadOnly}
 	begin := c.begin
@@ -304,6 +351,10 @@ func (c *conn) beginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	c.waitCtx = ctx
 	err := c.c.Exec(begin)
 	c.waitCtx = nil
+	if err == nil && c.ruled && c.c.AutoCommit() {
+		// The authorizer ignored BEGIN, which SQLite then runs as nothing.
+		err = errBeginIgnored
+	}
 	if err != nil {
 		t.restore()
 		c.endWrite()
@@ -316,6 +367,14 @@ func (c *conn) beginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	return t, nil
 }
 
+// errTxOpen is the error of a BeginTx on a connection with an authorizer
+// that is in a transaction already.
+var errTxOpen = errors.New("sqlite: BeginTx on a connection in a transaction: a SAVEPOINT or BEGIN run with Exec opened it")
+
+// errBeginIgnored is the error of a BeginTx whose BEGIN the authorizer
+// answered with AuthIgnore, which SQLite runs as nothing.
+var errBeginIgnored = errors.New("sqlite: BeginTx: the authorizer ignored BEGIN, and no transaction began")
+
 type tx struct {
 	c        *conn
 	readOnly bool
@@ -324,8 +383,12 @@ type tx struct {
 }
 
 // end ends the transaction with sql. A COMMIT that fails can leave the
-// transaction open (a deferred foreign key, SQLITE_BUSY): it is rolled back
-// then, since database/sql is done with it either way.
+// transaction open (a deferred foreign key, SQLITE_BUSY), and so can one
+// the authorizer ignored, which SQLite runs as nothing: it is rolled back
+// then, since database/sql is done with it either way, and the Commit
+// fails. A ROLLBACK the authorizer refused or ignored is run again without
+// asking it (RollbackUnasked): no rule keeps a transaction, or the write
+// lock, past the call. Rollback still gives the refusal.
 func (t *tx) end(sql string) error {
 	c := t.c
 	c.tx = nil
@@ -354,7 +417,10 @@ func (t *tx) end(sql string) error {
 	err := c.c.Exec(sql)
 	c.runTime = time.Since(start)
 	if !c.c.AutoCommit() {
-		if rerr := c.c.Exec("ROLLBACK"); rerr != nil || !c.c.AutoCommit() {
+		if err == nil && sql == "COMMIT" {
+			err = errCommitIgnored
+		}
+		if rerr := c.c.RollbackUnasked(); rerr != nil || !c.c.AutoCommit() {
 			c.bad = true
 		}
 	}
@@ -364,6 +430,11 @@ func (t *tx) end(sql string) error {
 	c.endWrite()
 	return err
 }
+
+// errCommitIgnored is the error of a Commit after whose COMMIT SQLite was
+// still in the transaction, with no error: the authorizer ignored it. The
+// transaction is rolled back.
+var errCommitIgnored = errors.New("sqlite: Commit: COMMIT did not end the transaction (the authorizer ignored it), and it was rolled back")
 
 // errTxEnded is the error of the statements, and the Commit, of a
 // transaction that SQLite ended before them.
@@ -409,6 +480,9 @@ var errExecCut = errors.New("sqlite: the connection can no longer be used: the s
 // A statement that fails ends it: the statements before it stay done.
 func (c *conn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	defer c.unmark()
+	if err := c.checkReplication(); err != nil {
+		return nil, c.noteErr(err)
+	}
 	r, err := c.execAll(ctx, query, args)
 	return r, c.noteErr(err)
 }
@@ -488,7 +562,13 @@ func (c *conn) execAll(ctx context.Context, query string, args []driver.NamedVal
 }
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	if sqlTrack.Load() {
+		return c.queryTracked(ctx, query, args)
+	}
 	defer c.unmark()
+	if err := c.checkReplication(); err != nil {
+		return nil, c.noteErr(err)
+	}
 	st, err := c.queryStmt(ctx, query)
 	if err != nil {
 		return nil, c.noteErr(err)
@@ -619,6 +699,11 @@ func (c *conn) unmark() {
 
 func (c *conn) CheckNamedValue(v *driver.NamedValue) error {
 	if _, ok := v.Value.(queuehook.Wake); ok {
+		if c.ruled {
+			// A write of a queue (PublishTx), whose SQL is not the
+			// program's to rule.
+			return errRuled("a write of package queue")
+		}
 		c.wake = true
 		return driver.ErrRemoveArgument
 	}

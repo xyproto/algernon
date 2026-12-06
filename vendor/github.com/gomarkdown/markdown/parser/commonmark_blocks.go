@@ -403,51 +403,40 @@ func (p *Parser) commonMarkFencedCode(data []byte, i int, marker byte, count, in
 	return i
 }
 
-func (p *Parser) commonMarkParagraph(data []byte) int {
-	i := 0
-	// Definitions are accepted only at the beginning of a paragraph. The lines
-	// after them still belong to that paragraph, so only a block that can
-	// interrupt a paragraph may start there.
-	for {
-		n := p.commonMarkReference(data[i:])
-		if n == 0 {
-			break
-		}
-		i += n
-		if i >= len(data) {
-			return i
-		}
-		if line, _ := commonMarkLine(data[i:]); commonMarkBlank(line) || commonMarkInterrupts(line) {
-			return i
-		}
-	}
-	start := i
-	// While no line is indented, the paragraph is data[start:i] as is and
-	// work stays empty. The first indented line copies the lines so far.
-	var work bytes.Buffer
-	copied := false
-	for i < len(data) {
-		line, end := commonMarkLine(data[i:])
+// commonMarkParagraphEnd scans from the start of data to the end of the
+// paragraph: a blank line, an interrupting block, or a non-lazy setext
+// underline. When a setext underline ends the paragraph, setextLevel is 1 or 2
+// and setextEnd is the byte offset after the underline line.
+func (p *Parser) commonMarkParagraphEnd(data []byte) (limit, setextLevel, setextEnd int) {
+	for limit < len(data) {
+		line, end := commonMarkLine(data[limit:])
 		if commonMarkBlank(line) {
 			break
 		}
-		if i > start {
-			if level := commonMarkSetext(line); level > 0 && !p.commonMarkLazy(data[i:]) {
-				content := data[start:i]
-				if copied {
-					content = work.Bytes()
-				}
-				p.commonMarkAddHeading(level, bytes.Trim(content, " \t\n"))
-				return i + end
+		if limit > 0 {
+			if level := commonMarkSetext(line); level > 0 && !p.commonMarkLazy(data[limit:]) {
+				return limit, level, limit + end
 			}
-			if commonMarkInterrupts(line) || p.commonMarkTableInterrupts(data[i:]) {
+			if commonMarkInterrupts(line) || p.commonMarkTableInterrupts(data[limit:]) {
 				break
 			}
 		}
+		limit += end
+	}
+	return limit, 0, 0
+}
+
+func commonMarkTrimParagraph(data []byte) []byte {
+	// While no line is indented, the paragraph is data as is and work stays
+	// empty. The first indented line copies the lines so far.
+	var work bytes.Buffer
+	copied := false
+	for i := 0; i < len(data); {
+		line, end := commonMarkLine(data[i:])
 		if trimmed := bytes.TrimLeft(line, " \t"); copied || len(trimmed) < len(line) {
 			if !copied {
 				copied = true
-				work.Write(data[start:i])
+				work.Write(data[:i])
 			}
 			work.Write(trimmed)
 			work.WriteByte('\n')
@@ -455,12 +444,49 @@ func (p *Parser) commonMarkParagraph(data []byte) int {
 		i += end
 	}
 	if copied {
-		p.renderParagraph(work.Bytes())
-	} else {
-		// The full slice expression keeps appends off the bytes after it.
-		p.renderParagraph(data[start:i:i])
+		return work.Bytes()
 	}
-	return i
+	// The full slice expression keeps appends off the bytes after it.
+	return data[:len(data):len(data)]
+}
+
+func (p *Parser) commonMarkParagraph(data []byte) int {
+	// Collect the paragraph lines up to a blank line, interrupting block, or
+	// non-lazy setext underline first, then strip leading link reference
+	// definitions only from those collected lines.
+	limit, setextLevel, setextEnd := p.commonMarkParagraphEnd(data)
+	i := 0
+	for i < limit {
+		n := p.commonMarkReference(data[i:limit])
+		if n == 0 {
+			break
+		}
+		i += n
+	}
+	if i == limit {
+		if i >= len(data) {
+			return i
+		}
+		line, _ := commonMarkLine(data[i:])
+		if commonMarkBlank(line) || commonMarkInterrupts(line) || p.commonMarkTableInterrupts(data[i:]) {
+			return i
+		}
+		// Definitions consumed every line before a setext underline that cannot
+		// interrupt a paragraph (e.g. "===" or "-"). That underline has no
+		// heading text above it, so it begins the paragraph text itself; no
+		// further definitions may be parsed from it.
+		restLimit, restSetext, restSetextEnd := p.commonMarkParagraphEnd(data[i:])
+		limit = i + restLimit
+		setextLevel = restSetext
+		setextEnd = i + restSetextEnd
+	}
+	content := commonMarkTrimParagraph(data[i:limit])
+	if setextLevel > 0 {
+		p.commonMarkAddHeading(setextLevel, bytes.Trim(content, " \t\n"))
+		return setextEnd
+	}
+	p.renderParagraph(content)
+	return limit
 }
 
 func (p *Parser) commonMarkReference(data []byte) int {

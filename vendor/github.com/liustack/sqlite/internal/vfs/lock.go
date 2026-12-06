@@ -147,10 +147,10 @@ func (f *File) detachInode() {
 	}
 }
 
-// Lock raises the lock to level: SHARED, RESERVED or EXCLUSIVE. SQLite
+// lockTo raises the lock to level: SHARED, RESERVED or EXCLUSIVE. SQLite
 // never asks for PENDING. When EXCLUSIVE fails from RESERVED, the File keeps
 // PENDING, so that the next try does not race new readers.
-func (f *File) Lock(level int) int {
+func (f *File) lockTo(level int) int {
 	if f.lock >= level || f.noLock {
 		return OK
 	}
@@ -229,9 +229,9 @@ func (f *File) Lock(level int) int {
 	return OK
 }
 
-// Unlock lowers the lock to level: SHARED or NONE. The process keeps its
+// unlockTo lowers the lock to level: SHARED or NONE. The process keeps its
 // read lock while another of its Files holds SHARED.
-func (f *File) Unlock(level int) int {
+func (f *File) unlockTo(level int) int {
 	if f.lock <= level || f.noLock {
 		return OK
 	}

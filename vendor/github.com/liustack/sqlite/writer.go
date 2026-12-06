@@ -70,11 +70,43 @@ type writeLock struct {
 	refs int         // connections of the file, and 1 while attached
 	file os.FileInfo // the file, whatever name it is opened by
 	path string      // the name it was first opened by, for Stats
-	// attached says the file is replicated (replhook.Attach). Guarded by
+	// attached says the file is replicated (replhook.AttachOpen). Guarded by
 	// writeLocks.
 	attached bool
+	// follow says another process replicates the file and this one called
+	// replica.Start (replhook.Follow), and probed that another process
+	// holds the lock of its staging, as the driver last looked
+	// (replhook.Held), which it does as a connection opens and before a
+	// checkpoint. started is attached or follow, read without a lock. All
+	// three change with writeLocks and l.mu held.
+	follow, probed bool
+	started        atomic.Bool
+	// probeAt and probeSalt are the WAL as it was when the driver last
+	// looked while probed. Only the holder of the lock reads and writes
+	// them.
+	probeAt   int64
+	probeSalt uint32
+	// replOn says the connections of the file are set up for replication:
+	// attached, follow or probed, guarded by l.mu, for release. replGen
+	// counts the times it changed: a connection that last set itself up
+	// for another one does it again before its next statement
+	// (conn.checkReplication). Both change with writeLocks and l.mu held.
+	replOn  bool
+	replGen atomic.Uint32
+	// attachRefs counts the references of attachments (ATTACH) among refs.
+	// Guarded by writeLocks.
+	attachRefs int
+	// wrote says a statement of the program changed the file while it was
+	// not replicated, as far as this process saw, also through an earlier
+	// write lock of the file (written): replication may not start then
+	// (replhook.AttachOpen). Guarded by l.mu, and wroteSet is the same,
+	// read without it. walKnown says walLast and walLastSalt are what a
+	// writer saw.
+	wrote    bool
+	wroteSet atomic.Bool
+	walKnown bool
 	// committed is the replicator's, called as a writer gives the lock
-	// back (replhook.Attach).
+	// back (replhook.AttachOpen).
 	committed atomic.Pointer[func(frames, salt uint32, limit int64)]
 	stats     batchStats
 	// walSkip is the length of the WAL in frames below which no connection
@@ -162,6 +194,9 @@ type request struct {
 	// wake says the statement carried queuehook.Wake: the connection that
 	// runs it fires the signal of the file as it gives the lock back.
 	wake bool
+	// track says its caller counts it for TrackSQL: the connection that runs
+	// it counts what SQLite did for it.
+	track bool
 	// effects says the statement called a Go function that may have side
 	// effects (one not marked Innocuous): its batch commits after it.
 	effects bool
@@ -271,12 +306,11 @@ func findWriteLock(file os.FileInfo) *writeLock {
 	return nil
 }
 
-// openWriteLock is the write lock of path for c, a new connection, and
-// whether the file is replicated.
-func openWriteLock(path string, c *conn) (l *writeLock, attached bool, err error) {
+// openWriteLock is the write lock of path for c, a new connection.
+func openWriteLock(path string, c *conn) (l *writeLock, err error) {
 	file, err := fileOf(path)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	writeLocks.Lock()
 	defer writeLocks.Unlock()
@@ -285,7 +319,8 @@ func openWriteLock(path string, c *conn) (l *writeLock, attached bool, err error
 	}
 	l.refs++
 	l.conns = append(l.conns, c)
-	return l, l.attached, nil
+	c.replGen = l.replGen.Load()
+	return l, nil
 }
 
 // closeWriteLock gives back a reference to l: of c, a connection of the
@@ -314,8 +349,18 @@ var errBusy = csqlite.NewError(5, "database is locked", nil)
 // key unresolved gets: the error its own COMMIT would have given.
 var errForeignKey = csqlite.NewError(787, "FOREIGN KEY constraint failed", nil)
 
+// errCorrupt is what SQLite gives the COMMIT of a transaction in which a
+// statement found the database corrupt.
+var errCorrupt = csqlite.NewError(CORRUPT, "database disk image is malformed", nil)
+
 // acquire takes the lock, waiting up to timeout.
 func (l *writeLock) acquire(ctx context.Context, timeout time.Duration) error {
+	return l.acquireFor(ctx, timeout, nil)
+}
+
+// acquireFor is acquire that adds the time it waited to *waited, when not
+// nil (TrackSQL).
+func (l *writeLock) acquireFor(ctx context.Context, timeout time.Duration, waited *time.Duration) error {
 	l.mu.Lock()
 	if !l.held {
 		l.held = true
@@ -332,7 +377,13 @@ func (l *writeLock) acquire(ctx context.Context, timeout time.Duration) error {
 	l.mu.Unlock()
 	l.n.lockWaits.Add(1)
 	start := time.Now()
-	defer func() { l.n.lockWaitTime.Add(int64(time.Since(start))) }()
+	defer func() {
+		d := time.Since(start)
+		l.n.lockWaitTime.Add(int64(d))
+		if waited != nil {
+			*waited += d
+		}
+	}()
 	t := time.NewTimer(timeout)
 	defer t.Stop()
 	var err error
@@ -401,6 +452,16 @@ func (l *writeLock) release(c *conn) {
 			l.mu.Lock()
 		}
 		l.n.walFrames.Store(int64(frames))
+		if !l.started.Load() && !l.wrote && !c.settingUp && c.walMoved(l, frames, salt) {
+			l.wrote = true
+			l.wroteSet.Store(true)
+			markWritten(l.path, l.file)
+		}
+		if c.probeDue(l, int64(frames), salt) {
+			l.mu.Unlock()
+			l.probe(l.path)
+			l.mu.Lock()
+		}
 		if f := l.committed.Load(); f != nil {
 			l.mu.Unlock()
 			(*f)(frames, salt, c.walLimit)
@@ -424,7 +485,7 @@ func (l *writeLock) release(c *conn) {
 			c.checkpointAgain(l)
 			l.mu.Lock()
 		}
-		l.walLast, l.walLastSalt = int64(frames), salt
+		l.walLast, l.walLastSalt, l.walKnown = int64(frames), salt, true
 	}
 	// The connections the writer kept out of the file try again now,
 	// beside the next writer: which of them runs first is the
@@ -521,6 +582,7 @@ func (l *writeLock) take(c *conn, batch []*request) []*request {
 // handed the lock does not take a commit of its own. It reports false when
 // c cannot run req that way, which then runs alone.
 func (l *writeLock) lead(c *conn, req *request) bool {
+	c.noteWAL()
 	req.handed = false
 	req.done = make(chan struct{}) // runBatch closes it again
 	req.state.Store(reqWaiting)    // and starts it
@@ -558,7 +620,7 @@ func (l *writeLock) submit(ctx context.Context, c *conn, s *stmt, args []driver.
 		return nil, errBusy
 	}
 	l.seq++
-	req := &request{ctx: ctx, key: c.key, sql: s.sql, args: args, done: make(chan struct{}), lastID: c.c.LastInsertRowID(), seq: l.seq, wake: c.wake}
+	req := &request{ctx: ctx, key: c.key, sql: s.sql, args: args, done: make(chan struct{}), lastID: c.c.LastInsertRowID(), seq: l.seq, wake: c.wake, track: c.tracking}
 	c.wake = false // it goes with the request, to the connection that runs it
 	// The wait starts before a batch can take the request.
 	start := clock()
@@ -571,7 +633,7 @@ func (l *writeLock) submit(ctx context.Context, c *conn, s *stmt, args []driver.
 	ended := false // the context
 	select {
 	case <-req.done:
-		l.waited(start, req)
+		c.waited += l.waited(start, req)
 		return c.answered(ctx, s, req)
 	case <-t.C:
 		err = errBusy
@@ -583,7 +645,7 @@ func (l *writeLock) submit(ctx context.Context, c *conn, s *stmt, args []driver.
 		if q == req {
 			l.queue = append(l.queue[:i], l.queue[i+1:]...)
 			l.mu.Unlock()
-			l.waited(start, nil)
+			c.waited += l.waited(start, nil)
 			return nil, err
 		}
 	}
@@ -595,25 +657,26 @@ func (l *writeLock) submit(ctx context.Context, c *conn, s *stmt, args []driver.
 	if !ended {
 		select {
 		case <-req.done:
-			l.waited(start, req)
+			c.waited += l.waited(start, req)
 			return c.answered(ctx, s, req)
 		case <-ctx.Done():
 		}
 	}
 	if req.state.CompareAndSwap(reqWaiting, reqLeft) {
 		// A batch may still set req.taken: the wait ends now.
-		l.waited(start, nil)
+		c.waited += l.waited(start, nil)
 		return nil, ctx.Err()
 	}
 	<-req.done
-	l.waited(start, req)
+	c.waited += l.waited(start, req)
 	return c.answered(ctx, s, req)
 }
 
 // waited adds the wait of a request that came to the queue at start: until
 // a batch took it, when one did, and else until now. req is nil when the
 // caller left, or it is done (req.done is closed).
-func (l *writeLock) waited(start time.Duration, req *request) {
+// It gives the wait, for TrackSQL.
+func (l *writeLock) waited(start time.Duration, req *request) time.Duration {
 	end := clock()
 	if req != nil && !req.handed {
 		// A request answered without the lock was taken by a batch, which
@@ -621,6 +684,7 @@ func (l *writeLock) waited(start time.Duration, req *request) {
 		end = req.taken
 	}
 	l.n.lockWaitTime.Add(int64(end - start))
+	return end - start
 }
 
 // runHeld runs s on c, which has just been given the write lock, and gives
@@ -666,6 +730,8 @@ func (c *conn) answered(ctx context.Context, s *stmt, req *request) (*result, er
 		}
 		c.writing = true
 		c.endWrite()
+	} else {
+		c.taken = req.taken // a batch of another connection ran it, for TrackSQL
 	}
 	c.c.SetLastInsertRowID(req.lastID)
 	if req.err != nil {
@@ -706,7 +772,7 @@ func (c *conn) beginWrite(ctx context.Context, readOnly bool) error {
 	if c.c.InTx() {
 		timeout = 0
 	}
-	if err := c.wl.acquire(ctx, timeout); err != nil {
+	if err := c.wl.acquireFor(ctx, timeout, &c.waited); err != nil {
 		return err
 	}
 	c.hold()
@@ -747,7 +813,7 @@ func (c *conn) endWrite() {
 	}
 	// Still in its transaction: it committed nothing since it took the
 	// lock, as a commit would have ended the transaction. So there is no
-	// commit to report (replhook.Attach), no batch to run on it and no
+	// commit to report (replhook.AttachOpen), no batch to run on it and no
 	// WAL of its own to look at: its snapshot would stop a checkpoint.
 	c.runTime = 0
 	c.wl.release(nil)
@@ -903,6 +969,13 @@ func (c *conn) runOne(r *request) (outcome, error) {
 			// around it, each statement committed by its RELEASE.
 			return ended, err
 		}
+		if c.c.CorruptTx() {
+			// One of those found the database corrupt: SQLite refuses the
+			// other writes of the transaction and its COMMIT, as after a
+			// step that did (CorruptTx below).
+			r.err = c.abandon(err)
+			return ended, r.err
+		}
 		return skipped, nil
 	}
 	if err := s.s.Sort(); err != nil {
@@ -911,6 +984,10 @@ func (c *conn) runOne(r *request) (outcome, error) {
 			// that prepare ended the transaction, as the one above can.
 			r.err = err
 			return ended, err
+		}
+		if c.c.CorruptTx() {
+			r.err = c.abandon(err) // as for the prepare above
+			return ended, r.err
 		}
 		// It runs on its caller's connection. Mergeable would sort it
 		// again, and that prepare too could end the transaction.
@@ -937,8 +1014,15 @@ func (c *conn) runOne(r *request) (outcome, error) {
 		return ended, r.err
 	}
 	c.c.SetLastInsertRowID(r.lastID)
+	var t *tracker
+	if r.track {
+		t = s.arm() // SQLite counts for its caller from here
+	}
 	c.c.SetMerging(true)
 	res, stepped, err := s.step(r.ctx)
+	if t != nil {
+		s.countWork(t) // under the text of its caller, on this connection
+	}
 	r.effects = c.c.RanEffects()
 	if c.c.SetMerging(false) {
 		// SQLite prepared the statement again and it is no longer
@@ -977,30 +1061,50 @@ func (c *conn) runOne(r *request) (outcome, error) {
 		r.err = ctxErr(r.ctx, err)
 		return ended, err
 	}
-	// A statement that failed may have kept rows too (OR FAIL). SQLite
-	// rolls a statement it undoes back to its count of deferred foreign
-	// keys, so a count left here is this statement's.
-	undo := false
-	if c.c.DeferredFKs() {
+	// Alone, a statement that failed goes with its autocommit transaction,
+	// unless SQLite keeps what it wrote (ON CONFLICT FAIL, Kept): then it
+	// commits it. In a transaction SQLite undoes a failed statement only
+	// with a statement journal, which it does not open for every write
+	// that can fail after it wrote: a type error in a STRICT table comes
+	// after the rows before it, and a virtual table fails after it wrote
+	// its shadow tables (FTS5, as its tokenizer fails, or a trigger stops
+	// it). So here the statement goes back to its SAVEPOINT unless SQLite
+	// keeps it.
+	undo := err != nil && !s.s.Kept()
+	// SQLite rolls a statement it undoes back to its count of deferred
+	// foreign keys, so a count left here is this statement's: alone, its
+	// COMMIT would fail.
+	if !undo && c.c.DeferredFKs() {
 		err, undo = errForeignKey, true
 	}
-	if c.c.VirtualTablesInTx() {
+	if err != nil && c.c.CorruptTx() {
+		// It found the database corrupt: SQLite refuses the other writes of
+		// this transaction, and its COMMIT. Alone, its transaction rolls
+		// back, and one it kept gets SQLITE_CORRUPT from its COMMIT.
+		if !undo {
+			err = errCorrupt
+		}
+		r.err = c.abandon(err)
+		return ended, r.err
+	}
+	if !undo && c.c.VirtualTablesInTx() {
 		// FTS5 writes the terms of an INSERT to its index only at the next
 		// SAVEPOINT or at COMMIT, so a failure to write them (a broken
 		// index, a full disk) would fall on the next statement of the batch
 		// or on all of them. A SAVEPOINT of its own writes them now, inside
-		// the statement's SAVEPOINT, also after the statement failed, which
-		// may leave terms. When it fails, the statement is undone: alone, its
-		// COMMIT would have failed.
+		// the statement's SAVEPOINT, also the terms of the rows SQLite kept
+		// of a statement that failed. When it fails, the statement is undone
+		// with the error: alone, its COMMIT would have failed with it.
 		if ferr := c.flushVirtualTables(); ferr != nil {
 			if c.c.AutoCommit() {
 				r.err = ferr // the failure ended the transaction
 				return ended, ferr
 			}
-			if err == nil {
-				err = ferr
+			if c.c.CorruptTx() {
+				r.err = c.abandon(ferr)
+				return ended, r.err
 			}
-			undo = true
+			err, undo = ferr, true
 		}
 	}
 	if undo {
@@ -1081,6 +1185,15 @@ func (c *conn) cached(sql string) (*stmt, error) {
 	s := newStmt(c, p, sql, false)
 	c.cache[sql] = s
 	return s, nil
+}
+
+// dropCached lets go of the statements c keeps for the queue (cached).
+// None of them runs: a batch is over.
+func (c *conn) dropCached() {
+	for k, s := range c.cache {
+		s.Close()
+		delete(c.cache, k)
+	}
 }
 
 // controlFault is nil but in tests (fault_test.go), which set it to make a

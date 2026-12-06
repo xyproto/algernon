@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -397,10 +398,10 @@ func (node *shmNode) mapRegions(want, size int, extend bool) int {
 	return OK
 }
 
-// ShmLock locks or unlocks n slots of the wal-index from offset, as os_win's
+// shmLock locks or unlocks n slots of the wal-index from offset, as os_win's
 // winShmLock. flags is SQLITE_SHM_LOCK or SQLITE_SHM_UNLOCK with
 // SQLITE_SHM_SHARED or SQLITE_SHM_EXCLUSIVE. A shared lock is on one slot.
-func (f *File) ShmLock(offset, n, flags int) int {
+func (f *File) shmLock(offset, n, flags int) int {
 	s := f.shm
 	if s == nil {
 		return IOErrShmLock
@@ -507,6 +508,9 @@ func (f *File) ShmUnmap(remove bool) int {
 	s := f.shm
 	if s == nil {
 		return OK
+	}
+	if ioWatch.Load() != nil {
+		defer watchIO(s.node.path, OpShmUnmap, time.Now())
 	}
 	f.shm = nil
 	node := s.node

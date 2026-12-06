@@ -22,3 +22,18 @@ type OpenOptions struct {
 func Open(name string, flags int) (f *File, outFlags int, rc int) {
 	return OpenWith(name, flags, OpenOptions{})
 }
+
+// OpenGuard, when set, is asked before a main database file opens, by its
+// name as SQLite gives it: an error refuses the open, which fails with
+// SQLITE_CANTOPEN having touched no file. Package sqlite sets it before any
+// file opens.
+var OpenGuard func(name string) error
+
+// CheckOpen is what OpenGuard says of opening name with SQLITE_OPEN_*
+// flags: nil for a file that is not a main database, or a temporary one.
+func CheckOpen(name string, flags int) error {
+	if OpenGuard == nil || name == "" || flags&openTypeMask != OpenMainDB {
+		return nil
+	}
+	return OpenGuard(name)
+}

@@ -8,6 +8,7 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -76,6 +77,13 @@ type options struct {
 	funcs      []function
 	collations []collation
 	modules    []module
+	// auth, limits (each the limit and its value) and defensive are the
+	// rules of WithAuthorizer, WithLimit and WithDefensive, and init the
+	// function of WithInit (authorizer.go, init.go).
+	auth      csqlite.Authorizer
+	limits    [][2]int
+	defensive bool
+	init      func(context.Context, InitConn) error
 }
 
 type function struct {
@@ -283,7 +291,9 @@ var registry struct {
 // Register adds opts to every connector made after it, by sql.Open or by
 // NewConnector, before the connector's own options. Call it before opening
 // databases, as in an init function. An option it was given that is not
-// valid fails those connectors.
+// valid fails those connectors. WithAuthorizer, WithLimit, WithDefensive
+// and WithInit fail them too: they belong to the connector that opens the
+// database for the SQL they are for, not to every one.
 func Register(opts ...Option) {
 	registry.Lock()
 	defer registry.Unlock()
@@ -303,12 +313,15 @@ func applyOptions(own []Option) (options, string, error) {
 	global, gen := registry.opts, registry.gen
 	registry.Unlock()
 	var o options
-	for _, opt := range slices.Concat(global, own) {
+	for i, opt := range slices.Concat(global, own) {
 		if opt.apply == nil {
 			return o, "", errors.New("sqlite: an Option that is not made by this package")
 		}
 		if err := opt.apply(&o); err != nil {
 			return o, "", err
+		}
+		if i == len(global)-1 && (o.ruled() || o.init != nil) {
+			return o, "", errors.New("sqlite: Register was given WithAuthorizer, WithLimit, WithDefensive or WithInit, which would hold for every database: give them to sqlite.Open or NewConnector")
 		}
 	}
 	switch {

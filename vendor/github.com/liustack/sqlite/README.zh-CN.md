@@ -1,4 +1,4 @@
-<!-- translatedFrom: 9bfac35d6858 -->
+<!-- translatedFrom: 04d1f8ae8c4c -->
 <h1 align="center"><img src="assets/brand/sqlite-banner.png" alt="SQLite driver for Go"></h1>
 
 <p align="center"><b>全网最快的 cgo-free SQLite 驱动，完全兼容 Go 的 <code>database/sql</code>。<br>自带数据实时备到 Cloudflare R2，让你的应用在单台 VPS 上也能稳定可靠。<br>并发写按顺序排队，<code>database is locked</code> 只代表真过载，不再是运气不好。</b></p>
@@ -30,7 +30,7 @@
 | :-- | :-- |
 | `database is locked` | 256 个 goroutine 连写 30 秒，0 次 locked，mattn 295 次（[怎么做到的](docs/database-is-locked.zh-CN.md)） |
 | 一次只能一个写入者 | 64 个 goroutine、`synchronous=FULL`，每秒 54,149 次写，mattn 804 次（[合并提交](docs/group-commit.zh-CN.md)） |
-| 数据只在一台机器上 | 每次提交约一秒后就在 R2 里。换台机器从旧机器停下的地方接着跑，上线删错了数据也能倒回到删之前的那一秒（[复制](docs/replication.zh-CN.md)） |
+| 数据只在一台机器上 | 每次提交约一秒后就在 R2 里。换台机器从旧机器停下的地方接着跑，上线删错了数据，一个调用就能拿到删之前的一份拷贝（[复制](docs/replication.zh-CN.md)） |
 | 后台任务得上 Redis 或 RabbitMQ | 每条消息落盘后调用才返回：64 个 goroutine 每秒发布 37,780 条，RabbitMQ 仲裁队列 18,295 条，取走的和它差不多（[队列](docs/queue-compared.zh-CN.md)） |
 | cgo | 不用 cgo，不用 C 编译器，按主键读一行 3.87 µs，mattn（cgo）7.53 µs（[基准测试](#基准测试)） |
 
@@ -47,58 +47,58 @@
 每次操作的耗时，越低越好，取 6 轮的中位数。每行最好的那个，95% 置信区间和别的驱动都不重叠时才加粗。全部用 WAL、`synchronous=NORMAL`，每个驱动的设置都核对过一致。
 
 <!-- bench:readme-linux-amd64 -->
-**linux/amd64**（AMD EPYC 7B13，Go 1.27.4，提交 `a3d6bc1`）：
+**linux/amd64**（AMD EPYC 7B13，Go 1.27.4，提交 `006a452`）：
 
 | 场景 | liustack/sqlite | [mattn](https://github.com/mattn/go-sqlite3)（cgo） | [modernc](https://gitlab.com/cznic/sqlite) | [ncruces](https://github.com/ncruces/go-sqlite3) |
 | :-- | --: | --: | --: | --: |
-| 插入一行 | **22.9 µs** | 23.8 µs | 27.6 µs | 25.0 µs |
-| 一个事务插入 1000 行 | **1.49 ms** | 1.70 ms | 2.27 ms | 1.91 ms |
-| 按主键读一行 | **3.87 µs** | 7.53 µs | 9.58 µs | 7.29 µs |
-| 读 10 万行 | **37.3 ms** | 82.8 ms | 76.0 ms | 54.8 ms |
-| 连表加分组 | 2.87 ms | 2.90 ms | 4.95 ms | 4.91 ms |
-| 查一个用户和他的 400 条评论 | **493 µs** | 908 µs | 1.13 ms | 833 µs |
-| 读 100 行 200 KB 的文本 | 9.23 ms | **8.42 ms** | 9.59 ms | 9.52 ms |
-| 按主键读，4 线程 | **1.49 µs** | 2.82 µs | 3.87 µs | 2.89 µs |
-| 8 个 goroutine 同时插入 | **10.9 µs** | 22.3 µs | 26.3 µs | 24.1 µs |
-| 64 个 goroutine 同时插入 | **3.61 µs** | 22.3 µs | 30.4 µs | 29.0 µs |
-| 64 个 goroutine 同时插入，`synchronous=FULL` | **32.3 µs** | 5.37 ms | 9.23 ms | 1.50 ms |
+| 插入一行 | 23.0 µs | 23.1 µs | 26.4 µs | 24.3 µs |
+| 一个事务插入 1000 行 | **1.43 ms** | 1.61 ms | 2.15 ms | 1.84 ms |
+| 按主键读一行 | **3.81 µs** | 7.38 µs | 9.29 µs | 7.13 µs |
+| 读 10 万行 | **34.8 ms** | 80.6 ms | 75.5 ms | 55.0 ms |
+| 连表加分组 | 2.82 ms | 2.85 ms | 4.92 ms | 4.80 ms |
+| 查一个用户和他的 400 条评论 | **469 µs** | 882 µs | 1.11 ms | 826 µs |
+| 读 100 行 200 KB 的文本 | 9.09 ms | **8.31 ms** | 9.38 ms | 9.22 ms |
+| 按主键读，4 线程 | 1.64 µs | 2.91 µs | 3.76 µs | 2.54 µs |
+| 8 个 goroutine 同时插入 | **10.3 µs** | 22.2 µs | 25.5 µs | 23.4 µs |
+| 64 个 goroutine 同时插入 | **3.39 µs** | 22.6 µs | 29.4 µs | 28.5 µs |
+| 64 个 goroutine 同时插入，`synchronous=FULL` | **31.5 µs** | 4.45 ms | 7.42 ms | 1.49 ms |
 <!-- /bench:readme-linux-amd64 -->
 
 <!-- bench:readme-darwin-arm64 -->
-**darwin/arm64**（Apple M4，Go 1.27.2，提交 `a3d6bc1`）：
+**darwin/arm64**（Apple M4，Go 1.27.2，提交 `006a452`）：
 
 | 场景 | liustack/sqlite | [mattn](https://github.com/mattn/go-sqlite3)（cgo） | [modernc](https://gitlab.com/cznic/sqlite) | [ncruces](https://github.com/ncruces/go-sqlite3) |
 | :-- | --: | --: | --: | --: |
-| 插入一行 | 6.22 µs | 6.07 µs | 7.71 µs | 7.16 µs |
-| 一个事务插入 1000 行 | 514 µs | 565 µs | 794 µs | 623 µs |
-| 按主键读一行 | **1.09 µs** | 1.94 µs | 2.83 µs | 2.05 µs |
-| 读 10 万行 | **13.8 ms** | 29.4 ms | 30.5 ms | 20.6 ms |
-| 连表加分组 | 1.29 ms | **1.13 ms** | 2.71 ms | 1.88 ms |
-| 查一个用户和他的 400 条评论 | **205 µs** | 375 µs | 560 µs | 344 µs |
-| 读 100 行 200 KB 的文本 | 3.52 ms | 3.44 ms | 3.76 ms | 3.60 ms |
-| 按主键读，10 线程 | **1.17 µs** | 1.51 µs | 1.82 µs | 2.37 µs |
-| 8 个 goroutine 同时插入 | **3.17 µs** | 6.78 µs | 8.12 µs | 46.6 µs |
-| 64 个 goroutine 同时插入 | **1.22 µs** | 8.84 µs | 90.1 µs | 88.3 µs |
+| 插入一行 | 6.19 µs | 5.99 µs | 7.36 µs | 7.04 µs |
+| 一个事务插入 1000 行 | **481 µs** | 547 µs | 745 µs | 566 µs |
+| 按主键读一行 | **1.12 µs** | 1.93 µs | 2.79 µs | 2.03 µs |
+| 读 10 万行 | **13.9 ms** | 29.7 ms | 29.9 ms | 20.4 ms |
+| 连表加分组 | 1.26 ms | **1.13 ms** | 2.62 ms | 1.86 ms |
+| 查一个用户和他的 400 条评论 | **203 µs** | 366 µs | 555 µs | 342 µs |
+| 读 100 行 200 KB 的文本 | 3.50 ms | 3.38 ms | 3.87 ms | 3.63 ms |
+| 按主键读，10 线程 | **1.15 µs** | 1.49 µs | 1.74 µs | 2.28 µs |
+| 8 个 goroutine 同时插入 | **3.18 µs** | 6.67 µs | 8.18 µs | 40.2 µs |
+| 64 个 goroutine 同时插入 | **1.22 µs** | 9.82 µs | 3.41 ms | 80.5 µs |
 <!-- /bench:readme-darwin-arm64 -->
 
 和 C 写的 SQLite 在同一台机器上比：SQLite(C) 是直接调用 SQLite 的 C 程序，liustack/sqlite(直接调用) 不经过 `database/sql` 直接调驱动，两列 `database/sql` 像普通程序一样读写。多个写者同时写时更快，是因为驱动把它们的提交合成一次。
 
 <!-- bench:readme-through-linux-amd64 -->
-**linux/amd64**（AMD EPYC 7B13，Go 1.27.4，提交 `d75c3b2`）：
+**linux/amd64**（AMD EPYC 7B13，Go 1.27.4，提交 `c5ba516`）：
 
 **吞吐量**：所有线程加起来每秒完成多少次读或写，文件是 WAL 模式、10 万行，越高越好：
 
 | 基准 | SQLite(C) | liustack/sqlite(直接调用) | liustack/sqlite(database/sql) | mattn(database/sql) |
 | :-- | --: | --: | --: | --: |
-| 1 个线程，每次按主键读一行 | 188k reads/s ±2% | **363k reads/s** ±2% | 277k reads/s ±2% | 101k reads/s ±1% |
-| 8 个线程，每次按主键读一行 | 1154k reads/s ±4% | **1284k reads/s** ±9% | 1001k reads/s ±4% | 431k reads/s ±6% |
-| 64 个线程，每次按主键读一行 | 1123k reads/s ±9% | **1337k reads/s** ±5% | 954k reads/s ±6% | 429k reads/s ±7% |
-| 1 个线程，每次按主键读一行，整个文件在缓存里 | 234k reads/s ±1% | **677k reads/s** ±3% | 455k reads/s ±3% | 115k reads/s ±1% |
-| 8 个线程，每次按主键读一行，整个文件在缓存里 | 1434k reads/s ±9% | **2409k reads/s** ±7% | 1530k reads/s ±4% | 467k reads/s ±4% |
-| 64 个线程，每次按主键读一行，整个文件在缓存里 | 1384k reads/s ±10% | **2098k reads/s** ±6% | 1319k reads/s ±8% | 327k reads/s ±4% |
-| 8 个线程照上面读，同时另有 8 个线程在写 | 1066k reads/s ±10% | 1045k reads/s ±9% | 660k reads/s ±5% | 161k reads/s ±3% |
-| 8 个线程，每次插入一行，同时另有 8 个线程在读 | 1811 writes/s ±63% | 18325 writes/s ±17% | **27410 writes/s** ±7% | 14624 writes/s ±6% |
-| 64 个线程，每次插入一行，`synchronous=FULL` | 782 writes/s ±3% | 54145 writes/s ±1% | 54149 writes/s ±4% | 804 writes/s ±11% |
+| 1 个线程，每次按主键读一行 | 195k reads/s ±1% | **381k reads/s** ±1% | 296k reads/s ±1% | 106k reads/s ±1% |
+| 8 个线程，每次按主键读一行 | 1189k reads/s ±2% | **1302k reads/s** ±2% | 981k reads/s ±5% | 439k reads/s ±2% |
+| 64 个线程，每次按主键读一行 | 1083k reads/s ±3% | **1319k reads/s** ±3% | 944k reads/s ±3% | 440k reads/s ±4% |
+| 1 个线程，每次按主键读一行，整个文件在缓存里 | 242k reads/s ±1% | **801k reads/s** ±3% | 520k reads/s ±2% | 120k reads/s ±2% |
+| 8 个线程，每次按主键读一行，整个文件在缓存里 | 1530k reads/s ±8% | **2419k reads/s** ±4% | 1476k reads/s ±2% | 468k reads/s ±5% |
+| 64 个线程，每次按主键读一行，整个文件在缓存里 | 1319k reads/s ±9% | **2152k reads/s** ±3% | 1319k reads/s ±4% | 339k reads/s ±2% |
+| 8 个线程照上面读，同时另有 8 个线程在写 | 1029k reads/s ±7% | 962k reads/s ±8% | 635k reads/s ±4% | 170k reads/s ±3% |
+| 8 个线程，每次插入一行，同时另有 8 个线程在读 | 2377 writes/s ±19% | 22604 writes/s ±10% | **28916 writes/s** ±8% | 15245 writes/s ±5% |
+| 64 个线程，每次插入一行，`synchronous=FULL` | 834 writes/s ±4% | 58464 writes/s ±5% | 57449 writes/s ±5% | 844 writes/s ±3% |
 
 <!-- /bench:readme-through-linux-amd64 -->
 
@@ -146,17 +146,17 @@ db, err := sqlite.Open("app.db")
 什么情况下还会碰上，碰上了怎么办：见 [database is locked](docs/database-is-locked.zh-CN.md)。
 
 <!-- bench:readme-contention-linux-amd64 -->
-**linux/amd64**（AMD EPYC 7B13，Go 1.27.4，提交 `a3d6bc1`）：
+**linux/amd64**（AMD EPYC 7B13，Go 1.27.4，提交 `c5ba516`）：
 
 **最慢的一次写**（一个事务，或一条自动提交的语句），以及每项 30 秒里有多少次写报 `database is locked`：
 
 | 负载 | liustack/sqlite | [mattn](https://github.com/mattn/go-sqlite3) (cgo) | [modernc](https://gitlab.com/cznic/sqlite) | [ncruces](https://github.com/ncruces/go-sqlite3) |
 | :-- | --: | --: | --: | --: |
-| 64 个 goroutine 同时各插入一行 | 15.0 ms | 6.18 s | 3.13 s | 70.6 ms |
-| 事务，64 个 goroutine，`_txlock=immediate` | 18.6 ms | 4.83 s，1 次锁错误 | 4.73 s | 163 ms |
-| 事务，64 个 goroutine，immediate，每个事务里做 2 ms 的事 | 162 ms | 5.01 s，57 次锁错误 | 5.01 s，75 次锁错误 | 1.88 s |
-| 事务，64 个 goroutine，immediate，`synchronous=FULL` | 101 ms | 5.01 s，266 次锁错误 | 5.01 s，237 次锁错误 | 2.93 s |
-| 事务，256 个 goroutine，immediate，每个事务里做 1 ms 的事 | 325 ms | 5.01 s，268 次锁错误 | 5.07 s，228 次锁错误 | 3.74 s |
+| 64 个 goroutine 同时各插入一行 | 13.5 ms | 4.02 s | 3.93 s | 98.0 ms |
+| 事务，64 个 goroutine，`_txlock=immediate` | 25.4 ms | 4.73 s | 4.13 s | 182 ms |
+| 事务，64 个 goroutine，immediate，每个事务里做 2 ms 的事 | 160 ms | 5.01 s，16 次锁错误 | 5.01 s，21 次锁错误 | 1.56 s |
+| 事务，64 个 goroutine，immediate，`synchronous=FULL` | 104 ms | 5.01 s，265 次锁错误 | 5.01 s，243 次锁错误 | 3.50 s |
+| 事务，256 个 goroutine，immediate，每个事务里做 1 ms 的事 | 312 ms | 5.01 s，272 次锁错误 | 5.05 s，236 次锁错误 | 4.63 s |
 
 <!-- /bench:readme-contention-linux-amd64 -->
 
@@ -164,36 +164,33 @@ db, err := sqlite.Open("app.db")
 
 ## 实时备份到 S3
 
-你的数据比机器活得久。每次提交约一秒后就在 R2 里，所以 VPS 没了，新机器从它停下的地方接着跑，上线时误删了数据，倒回到删之前的那一秒就行。用 R2 的话，通常在免费额度内。
+你的数据比机器活得久。每次提交约一秒后就在 R2 里，所以 VPS 没了，新机器从它停下的地方接着跑，上线时误删了数据，一个调用就能拿到删之前的一份拷贝。用 R2 的话，通常在免费额度内。
 
-打开数据库之前先启动复制器，之后每次提交约一秒就传到 S3、Cloudflare R2 或 MinIO：
+打开数据库，在它上面启动复制，之后每次提交约一秒就传到 S3、Cloudflare R2 或 MinIO：
 
 ```go
-cfg := replica.Config{
-	URL: "s3://my-bucket/app.db?endpoint=https://<account>.r2.cloudflarestorage.com&region=auto",
-}
-r, err := replica.New(ctx, "app.db", cfg)
+db, err := sqlite.Open("app.db")
 if err != nil {
 	return err
 }
-defer r.Close()
-
-db, err := sqlite.Open("app.db")
+defer db.Close()
+err = replica.Start(ctx, db, replica.Store{
+	URL: "s3://my-bucket/app.db?endpoint=https://<account>.r2.cloudflarestorage.com&region=auto",
+})
 ```
 
-换一台机器，一个调用就把数据库恢复回来，可以是最新的样子，也可以是之前某个时间的样子，默认至少能回到一天前：
+用 `sql.Open("sqlite", "app.db")` 打开的库也一样复制。在任何东西写库之前调用 `Start`，`db.Close()` 结束复制。换一台新机器，同样这几行就把数据库带回来：`Start` 发现库是空的，把副本恢复进去。上线出了问题，一个调用就能把之前某个时间的库拷成一个单独的文件，默认至少能回到一天前，再用新的写入把要的数据要回来：
 
 ```go
-txid, err := replica.Restore(ctx, "app.db", cfg, replica.RestoreOptions{})
+p, err := replica.RestoreFile(ctx, "before.db", replica.Store{URL: url}, replica.At(t))
 ```
 
 - **写入从不等上传。** 存储慢了或者连不上，写入不会变慢，也不会失败。改动先存在数据库旁边的磁盘上，存储一恢复就传上去。
-- **不用多部署任何东西。** 它就是你程序里的一个包，部署的还是那一个二进制，旁边不用再跑 Litestream。
+- **不用多部署任何东西。** 它就是你程序里的一个包，部署的还是那一个二进制，旁边不用再跑别的进程。
 - **恢复时每个文件都核对**，再跑一遍 `PRAGMA integrity_check`，已经在那里的数据库从不被覆盖。
-- **Litestream 也能读同一份副本。** 布局和 Litestream 一样，测试里让 `litestream restore` 在每个恢复点重建一遍，核对逐字节相同。
-- **`r.Sync(ctx)` 会等到已提交的内容进了存储**，给那些必须先存好再往下走的写入用。
+- **`replica.Sync(ctx, db)` 会等到已提交的内容进了存储**，给那些必须先存好再往下走的写入用。
 
-怎么配置、副本落后多少、有哪些限制：[复制](docs/replication.zh-CN.md)。
+怎么配置、怎么看之前的状态和换机器、副本落后多少、有哪些限制：[复制](docs/replication.zh-CN.md)。
 
 ## 后台任务就放在你的 SQLite 文件里
 
@@ -229,7 +226,11 @@ err = q.Consume(ctx, func(ctx context.Context, m *queue.Message) error {
 go get github.com/liustack/sqlite
 ```
 
-需要 Go 1.26.6 到 1.27（见[升级 Go](docs/upstream.zh-CN.md#升级-go)）。支持 linux、darwin、windows 的 amd64 和 arm64。
+支持 Go 1.26.6 以及 Go 1.27 的所有补丁版本。不需要 cgo，也不用 C 编译器，`CGO_ENABLED=0` 就能构建，和普通 Go 代码一样交叉编译。
+
+Go 的补丁版本出来当天就能用，也是当天就测。只有 Go 的新小版本（下一个是 Go 1.28，Go 每年 2 月和 8 月各发一个）在核对完之前会挡住构建。核对从它的第一个候选版开始，Go 正式发布后 1 到 2 天内，驱动会发补丁版放开。等不及的话，加 `-tags sqlite_anygo` 照样能构建，风险自担。原因见 [Go 版本](docs/upstream.zh-CN.md#go-版本)。
+
+支持 linux、darwin、windows 的 amd64 和 arm64。在其他平台上构建会在编译时停下，错误里写明支持的平台。
 
 ## 使用
 
@@ -293,6 +294,10 @@ sqlite.Register(sqlite.Join(regexp.Option(), uuid.Option()))
 
 驱动注册的名字是 `sqlite`，和 modernc.org/sqlite、glebarez/go-sqlite 一样，所以同时导入其中一个的程序启动时会 panic。
 
+### 给一条连接跑的 SQL 定规则
+
+程序没写过的 SQL（LLM、agent 或用户写的），就把文件再打开一次，带上 SQLite 自己的几个开关，它们都是 option：`sqlite.WithLimit`（比如不许 `ATTACH`）、`sqlite.WithAuthorizer`、`sqlite.WithDefensive`，还有在它们生效之前跑你自己设置的 `sqlite.WithInit`。它们是 SQLite 的接口，驱动不借它们承诺任何安全。[运行 LLM 或用户写的 SQL](docs/untrusted-sql.zh-CN.md) 讲怎么设、每个 option 做什么、代价是什么、SQLite 留着哪些口子，以及外面还要加什么。
+
 ## 对你有什么不同
 
 - **全程没有 C。** 在 Mac 上 `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build` 就行，出来的二进制能直接跑在 `scratch` 镜像里。
@@ -333,8 +338,11 @@ sqlite.Register(sqlite.Join(regexp.Option(), uuid.Option()))
 | [复制](docs/replication.zh-CN.md) | 想把数据库复制到 S3、R2 或 MinIO，或者从副本恢复 |
 | [放在数据库里的队列](docs/queue.zh-CN.md) | 想在后台发邮件、调 webhook，失败了自动重试，进程死了也一条不丢 |
 | [队列和 RabbitMQ、BullMQ、honker 对比](docs/queue-compared.zh-CN.md) | 想知道不上 RabbitMQ、不上 Redis，只用数据库里一张表够不够 |
+| [Laravel for Go](docs/laravel-go.zh-CN.md) | 用 SQLite 做 Laravel for Go 应用，想在里面用这个驱动和它的队列 |
 | [所有核都忙的时候](docs/busy-cores.zh-CN.md) | 读或写偶尔要等几十毫秒以上，或者只在一两个核上跑 |
+| [运行 LLM 或用户写的 SQL](docs/untrusted-sql.zh-CN.md) | 程序要跑 LLM、agent 或用户写的 SQL，或者要打开用户上传的文件 |
 | [驱动的运行数据](docs/stats.zh-CN.md) | 想在状态页或监控里看数据库过得怎么样：提交、等待、错误、WAL、内存、队列和副本 |
+| [哪条 SQL 最费时间](docs/sql-stats.zh-CN.md) | 程序慢了，想知道是哪条 SQL 拖慢的，它是自己在干活还是在等别人 |
 | [上游](docs/upstream.zh-CN.md) | 想知道用的是哪个 SQLite，或者怎么升级到新版 |
 | [更新记录](CHANGELOG.md)（英文） | 升级前想知道这一版改了什么 |
 | [Testing](docs/testing.md)、[Commits](docs/commit.md)（英文） | 准备改代码 |

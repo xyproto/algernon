@@ -76,7 +76,8 @@ type FileStats struct {
 	// listed once, with the later count.
 	Queues []QueueStats
 	// Replica is how replication of the file stands, nil when this process
-	// does not replicate it.
+	// did not call replica.Start for it. In a process that follows another,
+	// it is what the process that uploads wrote in its state file.
 	Replica *ReplicaStats
 }
 
@@ -226,18 +227,43 @@ func (e textError) Error() string                { return e.err.Error() }
 func (e textError) Unwrap() error                { return e.err }
 func (e textError) MarshalText() ([]byte, error) { return []byte(e.err.Error()), nil }
 
-// ReplicaStats is how replication of a file stands, as the Status of
-
-// package replica says.
+// ReplicaStats is how replication of a file stands, as Status of package
+// replica says.
 type ReplicaStats struct {
-	// StagedTXID is the last TXID in the staging folder.
-	StagedTXID uint64
-	// UploadedTXID is the last TXID in the replica.
-	UploadedTXID uint64
+	// Phase is what replication does now: "starting", "waiting-lease",
+	// "replicating", "following", "stopped" or "closed".
+	Phase string
+	// Replicator is the process of this machine that uploads the file, 0
+	// when none does now.
+	Replicator int
+	// LatestTXID is the newest state in the replica.
+	LatestTXID uint64
+	// LatestTime is when it was staged, by the clock of the machine that
+	// staged it.
+	LatestTime time.Time
+	// LagTime is how long the oldest staged commit not in the replica yet
+	// has waited, 0 when there is none. A gauge.
+	LagTime time.Duration
 	// PendingBytes is what is staged and not uploaded yet. A gauge.
 	PendingBytes int64
-	// UploadError is the error of the last upload, "" once one succeeds.
-	UploadError string
+	// Error is what keeps the replica behind (Status.Err), "" when nothing
+	// does.
+	Error string
+	// LeaseHolder is the holder of the lease of the replica, host:pid,
+	// LeaseRenewedTime how long ago this machine last saw it renewed, and
+	// LeaseRefusing says writes are refused for the lease. Zero without a
+	// lease.
+	LeaseHolder      string
+	LeaseRenewedTime time.Duration
+	LeaseRefusing    bool
+	// Restores counts the restores of the replica into the file since
+	// replica.Start, the last at LastRestore. A counter.
+	Restores    int64
+	LastRestore time.Time
+	// FullCopies counts the full copies of the file staged since
+	// replica.Start, the last at LastFullCopy. A counter.
+	FullCopies   int64
+	LastFullCopy time.Time
 }
 
 // Stats gives the numbers of the driver in this process. It runs no SQL and
@@ -363,7 +389,9 @@ func (l *writeLock) report(hits, misses int64, queues []*queuehook.Queues) FileS
 	}
 	if g := n.replica.Load(); g != nil {
 		s := (*g)()
-		f.Replica = &ReplicaStats{StagedTXID: s.Staged, UploadedTXID: s.Uploaded, PendingBytes: s.Pending, UploadError: s.Err}
+		f.Replica = &ReplicaStats{Phase: s.Phase, Replicator: s.Replicator, LatestTXID: s.LatestTXID, LatestTime: s.LatestTime,
+			LagTime: s.Lag, PendingBytes: s.Pending, Error: s.Err, LeaseHolder: s.LeaseHolder, LeaseRenewedTime: s.LeaseRenewed,
+			LeaseRefusing: s.LeaseRefusing, Restores: s.Restores, LastRestore: s.LastRestore, FullCopies: s.FullCopies, LastFullCopy: s.LastFullCopy}
 	}
 	return f
 }
@@ -371,11 +399,12 @@ func (l *writeLock) report(hits, misses int64, queues []*queuehook.Queues) FileS
 // statsPageSize reads the page size of the file of c, which holds the write
 // lock l and has read the WAL of the file, for the length of the WAL that
 // Stats gives. It does not change in WAL mode, and SQLite has it from the
-// file already, so the read does nothing on the file. It is called without
+// file already, so it is read as PRAGMA page_size reads it, with no
+// statement. It is called without
 // l.mu, and leaves walPage, which the WAL limit reads, to restartWAL.
 func (c *conn) statsPageSize(l *writeLock) {
-	size, err := pragmaInt(c.c, "page_size")
-	if err != nil || size <= 0 {
+	size := int64(c.c.PageSize())
+	if size <= 0 {
 		return // the next writer reads it
 	}
 	l.n.pageSize.Store(size)
@@ -471,6 +500,7 @@ func clock() time.Duration { return time.Since(started) }
 func (c *conn) hold() {
 	c.writing = true
 	c.noteHeld()
+	c.noteWAL()
 }
 
 // noteHeld notes the rows c changed and the transactions it rolled back so
@@ -508,7 +538,7 @@ func setReplicaStats(path string, stats func() replhook.Stats) error {
 	writeLocks.Lock()
 	defer writeLocks.Unlock()
 	l := findWriteLock(file)
-	if l == nil || !l.attached {
+	if l == nil || !l.attached && !l.follow {
 		return errors.New("sqlite: " + path + " is not replicated")
 	}
 	l.n.replica.Store(&stats)

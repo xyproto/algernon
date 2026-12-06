@@ -37,6 +37,7 @@ const (
 	sqliteIOErr = 10
 	sqliteNoMem = 7
 	sqliteFull  = 13
+	sqliteAuth  = 23
 )
 
 // failWith is deferred by a callback that returns a result: it recovers a

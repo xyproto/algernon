@@ -30,10 +30,11 @@ const (
 	// classifyOffset is the struct goClassifyWord of the header (engine/os.c):
 	// the int goClassify writes the kind of a statement to as it is
 	// prepared, the int that says the connection merges (SetMerging), then
-	// the connection, then the int that says it refuses the PRAGMAs
-	// a replicated database must not run (SetGuard).
+	// the connection, the int that says it refuses the PRAGMAs a
+	// replicated database must not run (SetGuard), then the ints of the
+	// authorizer of the program (authorize.go).
 	classifyOffset = 64
-	classifySize   = 24
+	classifySize   = 32
 	// rollbackOffset is the word go_count_rollbacks (engine/os.c) counts
 	// the rolled back transactions of the connection in.
 	rollbackOffset = 128
@@ -99,6 +100,19 @@ type stack struct {
 	// holding a lock (Conn.SetBusy). It runs on the goroutine that runs
 	// the C.
 	lockNote LockNote
+	// refused is why vfs.OpenGuard refused the last open of a main database
+	// of the connection, until the error of that open is made (errOf). Only
+	// the goroutine that runs the C touches it.
+	refused error
+	// auth is the authorizer of the program (Conn.SetAuthorizer). authErr
+	// is the error or panic of its last denial in the call that runs, nil
+	// when that denial was a plain DENY, and authFunc says the denial was
+	// of a function. The call takes them for its error (errOf) or drops
+	// them as it succeeds: no call gets the error of another. Only the
+	// goroutine that runs the C touches them.
+	auth     Authorizer
+	authErr  error
+	authFunc bool
 	// interrupted gets a token from Conn.Interrupt, which ends the sleep
 	// of a wait for a lock. A token may be left from an interrupt with no
 	// wait: it ends one sleep early, and the lock is tried once more.
@@ -125,6 +139,14 @@ func fileOpened(sp, h uintptr) {
 	if v, ok := stacks.Load(stackBase(sp)); ok {
 		s := v.(*stack)
 		s.open = append(s.open, h)
+	}
+}
+
+// openRefused notes that vfs.OpenGuard refused an open of the connection on
+// the stack of sp for err, for the error of the call that opened (errOf).
+func openRefused(sp uintptr, err error) {
+	if v, ok := stacks.Load(stackBase(sp)); ok {
+		v.(*stack).refused = err
 	}
 }
 
