@@ -3,6 +3,9 @@
 package consts
 
 const (
-	HasAVX2  = false
-	HasSSE41 = false
+	HasAVX512 = false
+	HasAVX2   = false
+	HasSSE41  = false
+	HasSVE2   = false
+	HasNEON   = false
 )

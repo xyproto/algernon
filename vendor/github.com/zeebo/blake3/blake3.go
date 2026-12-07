@@ -31,8 +31,7 @@ func (a *hasher) reset() {
 }
 
 func (a *hasher) update(buf []byte) {
-	// relies on the first two words of a string being the same as a slice
-	a.updateString(*(*string)(unsafe.Pointer(&buf)))
+	a.updateString(unsafe.String(unsafe.SliceData(buf), len(buf)))
 }
 
 func (a *hasher) updateString(buf string) {
@@ -40,8 +39,7 @@ func (a *hasher) updateString(buf string) {
 
 	for len(buf) > 0 {
 		if a.len == 0 && len(buf) > 8192 {
-			// relies on the data pointer being the first word in the string header
-			input = (*[8192]byte)(*(*unsafe.Pointer)(unsafe.Pointer(&buf)))
+			input = (*[8192]byte)(unsafe.Slice(unsafe.StringData(buf), len(buf)))
 			buf = buf[8192:]
 		} else if a.len < 8192 {
 			n := copy(a.buf[a.len:], buf)
@@ -123,8 +121,8 @@ func (a *hasher) finalizeDigest(d *Digest) {
 
 		alg.Compress(&d.chain, &d.block, d.counter, d.blen, d.flags, &tmp)
 
-		*(*[8]uint32)(unsafe.Pointer(&d.block[0])) = a.stack.stack[col]
-		*(*[8]uint32)(unsafe.Pointer(&d.block[8])) = *(*[8]uint32)(unsafe.Pointer(&tmp[0]))
+		*(*[8]uint32)(d.block[0:8]) = a.stack.stack[col]
+		*(*[8]uint32)(d.block[8:16]) = *(*[8]uint32)(tmp[0:8])
 
 		if occ == a.stack.occ {
 			d.chain = a.key
@@ -141,6 +139,8 @@ func (a *hasher) finalizeDigest(d *Digest) {
 // chain value stack
 //
 
+// A chainVector holds eight transposed chains:
+// word w of chain c is at index c + w*8.
 type chainVector = [64]uint32
 
 type cvstack struct {
@@ -192,55 +192,46 @@ func (a *cvstack) flush(flags uint32, key *[8]uint32) {
 //
 
 func copyChain(in *chainVector, icol int, out *chainVector, ocol int) {
-	type u = uintptr
-	type p = unsafe.Pointer
-	type a = *uint32
+	// bounds check hint to compiler
+	icol &= 7
+	ocol &= 7
 
-	i := p(u(p(in)) + u(icol*4))
-	o := p(u(p(out)) + u(ocol*4))
-
-	*a(p(u(o) + 0*32)) = *a(p(u(i) + 0*32))
-	*a(p(u(o) + 1*32)) = *a(p(u(i) + 1*32))
-	*a(p(u(o) + 2*32)) = *a(p(u(i) + 2*32))
-	*a(p(u(o) + 3*32)) = *a(p(u(i) + 3*32))
-	*a(p(u(o) + 4*32)) = *a(p(u(i) + 4*32))
-	*a(p(u(o) + 5*32)) = *a(p(u(i) + 5*32))
-	*a(p(u(o) + 6*32)) = *a(p(u(i) + 6*32))
-	*a(p(u(o) + 7*32)) = *a(p(u(i) + 7*32))
+	out[ocol+0*8] = in[icol+0*8]
+	out[ocol+1*8] = in[icol+1*8]
+	out[ocol+2*8] = in[icol+2*8]
+	out[ocol+3*8] = in[icol+3*8]
+	out[ocol+4*8] = in[icol+4*8]
+	out[ocol+5*8] = in[icol+5*8]
+	out[ocol+6*8] = in[icol+6*8]
+	out[ocol+7*8] = in[icol+7*8]
 }
 
 func readChain(in *chainVector, col int, out *[8]uint32) {
-	type u = uintptr
-	type p = unsafe.Pointer
-	type a = *uint32
+	// bounds check hint to compiler
+	col &= 7
 
-	i := p(u(p(in)) + u(col*4))
-
-	out[0] = *a(p(u(i) + 0*32))
-	out[1] = *a(p(u(i) + 1*32))
-	out[2] = *a(p(u(i) + 2*32))
-	out[3] = *a(p(u(i) + 3*32))
-	out[4] = *a(p(u(i) + 4*32))
-	out[5] = *a(p(u(i) + 5*32))
-	out[6] = *a(p(u(i) + 6*32))
-	out[7] = *a(p(u(i) + 7*32))
+	out[0] = in[col+0*8]
+	out[1] = in[col+1*8]
+	out[2] = in[col+2*8]
+	out[3] = in[col+3*8]
+	out[4] = in[col+4*8]
+	out[5] = in[col+5*8]
+	out[6] = in[col+6*8]
+	out[7] = in[col+7*8]
 }
 
 func writeChain(in *[8]uint32, out *chainVector, col int) {
-	type u = uintptr
-	type p = unsafe.Pointer
-	type a = *uint32
+	// bounds check hint to compiler
+	col &= 7
 
-	o := p(u(p(out)) + u(col*4))
-
-	*a(p(u(o) + 0*32)) = in[0]
-	*a(p(u(o) + 1*32)) = in[1]
-	*a(p(u(o) + 2*32)) = in[2]
-	*a(p(u(o) + 3*32)) = in[3]
-	*a(p(u(o) + 4*32)) = in[4]
-	*a(p(u(o) + 5*32)) = in[5]
-	*a(p(u(o) + 6*32)) = in[6]
-	*a(p(u(o) + 7*32)) = in[7]
+	out[col+0*8] = in[0]
+	out[col+1*8] = in[1]
+	out[col+2*8] = in[2]
+	out[col+3*8] = in[3]
+	out[col+4*8] = in[4]
+	out[col+5*8] = in[5]
+	out[col+6*8] = in[6]
+	out[col+7*8] = in[7]
 }
 
 //
@@ -254,7 +245,7 @@ func compressAll(d *Digest, in []byte, flags uint32, key [8]uint32) {
 	d.flags = flags | consts.Flag_ChunkStart
 
 	for len(in) > 64 {
-		buf := (*[64]byte)(unsafe.Pointer(&in[0]))
+		buf := (*[64]byte)(in)
 
 		var block *[16]uint32
 		if consts.OptimizeLittleEndian {
@@ -266,7 +257,7 @@ func compressAll(d *Digest, in []byte, flags uint32, key [8]uint32) {
 
 		alg.Compress(&d.chain, block, 0, consts.BlockLen, d.flags, &compressed)
 
-		d.chain = *(*[8]uint32)(unsafe.Pointer(&compressed[0]))
+		d.chain = *(*[8]uint32)(compressed[0:8])
 		d.flags &^= consts.Flag_ChunkStart
 
 		in = in[64:]

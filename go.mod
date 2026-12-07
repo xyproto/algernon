@@ -98,7 +98,7 @@ require (
 	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/pingcap/errors v0.11.5-0.20260310054046-9c8b3586e4b2 // indirect
 	github.com/pingcap/log v1.1.1-0.20260227082333-572e590d08f1 // indirect
-	github.com/pingcap/tidb/pkg/parser v0.0.0-20261204192017-86e528b330bf // indirect
+	github.com/pingcap/tidb/pkg/parser v0.0.0-20261208120831-5db461fa6185 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/rogpeppe/go-internal v1.12.0 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
@@ -112,8 +112,8 @@ require (
 	github.com/xyproto/simplemaria v1.4.0 // indirect
 	github.com/xyproto/simplesqlite_noc v1.3.1 // indirect
 	github.com/xyproto/symwalk v1.2.0 // indirect
-	github.com/zeebo/blake3 v0.2.4 // indirect
-	go.etcd.io/bbolt v1.5.0 // indirect
+	github.com/zeebo/blake3 v0.3.0 // indirect
+	go.etcd.io/bbolt v1.5.1 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap/exp v0.3.0 // indirect
