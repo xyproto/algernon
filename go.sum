@@ -227,8 +227,8 @@ github.com/xyproto/permissionbolt/v2 v2.7.2 h1:CTcx1kkP5CuyMi+MTB6WqgC+o9pxaYIIx
 github.com/xyproto/permissionbolt/v2 v2.7.2/go.mod h1:qECe018O1Dcg+sDeiyervVlZ+BEXDcozEeRb8JAVKpk=
 github.com/xyproto/permissions v1.1.4 h1:hAJ9Tbcvf3OVNGI4WcUzHod7vyA1fMySarlX1hOZlEY=
 github.com/xyproto/permissions v1.1.4/go.mod h1:zFgg1tLMBsAOUV66yC2/R8mQA9A6sdyveS1X/UAxZY8=
-github.com/xyproto/permissionsql/v2 v2.2.2 h1:A7d+Fvh+rA9Bd7ytVcvwvTRO0QGoHtLCCt2oXI/vXlk=
-github.com/xyproto/permissionsql/v2 v2.2.2/go.mod h1:Rf/v9DsVTf9r+K8hC14Bh+kdb8LlBHjKLksyATLYIIk=
+github.com/xyproto/permissionsql/v2 v2.2.3 h1:43NTRDHrolbVw3NssyYmD2nS9pmBK3La8eDzPas2iO0=
+github.com/xyproto/permissionsql/v2 v2.2.3/go.mod h1:xhwwoTIbBmOr9V1Nqf/awJqqiJvnYD0AlCdnXX8H+68=
 github.com/xyproto/permissionsqlite_noc v1.2.2 h1:co0wD+jhQgRVSXaJ8MTO+BoJO1A0K64VPWAl2SXnwKU=
 github.com/xyproto/permissionsqlite_noc v1.2.2/go.mod h1:/XQj4XVbSjjP621G794rdMg9uug2sHAzTlGVdd3SUP0=
 github.com/xyproto/pinterface/v2 v2.1.2 h1:PhCqZpwknL0w0o1FNv9XsCk54ArgK7fogwvvBzLKw9c=
@@ -249,8 +249,8 @@ github.com/xyproto/simplehstore v1.9.0 h1:2kVSIrdzfYxToDwZ1XMuRAr0BLyuOjDs4VDATB
 github.com/xyproto/simplehstore v1.9.0/go.mod h1:ROH/hYUBmM13EivkbvO9shxn0S6hsSs7q4o8n3ab4M8=
 github.com/xyproto/simplejwt v1.2.1 h1:5g/IR1cDRs17HgFuvt2EnKKBA/nt2DqNND8ghlUdTmA=
 github.com/xyproto/simplejwt v1.2.1/go.mod h1:U+x1xCEv4Ghnr01uoMAg5zDijKYLAWmj7/ArDw3KPk4=
-github.com/xyproto/simplemaria v1.4.0 h1:ji4Ot26cBsabEbFWSPyeQ1D4SuQNnBiGlK3sqG9f+Z8=
-github.com/xyproto/simplemaria v1.4.0/go.mod h1:XP7XH2k3a6A4SqX2hDEW4xpqWSKxHwQ1GrlQdUDbSq0=
+github.com/xyproto/simplemaria v1.4.1 h1:NHX3w8jsCEVL5EphFXTRtcWwOkNw04cisGYjvUNGk1Q=
+github.com/xyproto/simplemaria v1.4.1/go.mod h1:WNhTu/AdshiB5UObhBzXSXAiB2gXvgnys4q+6wqS16o=
 github.com/xyproto/simpleredis/v2 v2.9.0 h1:63bwcxCZbxzaJjhnTvNO2NnF8rRe5JphmKLgxPLTuic=
 github.com/xyproto/simpleredis/v2 v2.9.0/go.mod h1:edDsEFCiPZHSaF0lDtfzQYvLV2jCwGB8r2uYxK0jvpM=
 github.com/xyproto/simplesqlite_noc v1.3.1 h1:pa7N2y+iHh5qVol8FoA+VrofVZRl1K3IpsKh/kvveKw=

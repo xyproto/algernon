@@ -42,7 +42,7 @@ require (
 	github.com/xyproto/onthefly v1.4.1
 	github.com/xyproto/permissionbolt/v2 v2.7.2
 	github.com/xyproto/permissions v1.1.4
-	github.com/xyproto/permissionsql/v2 v2.2.2
+	github.com/xyproto/permissionsql/v2 v2.2.3
 	github.com/xyproto/permissionsqlite_noc v1.2.2
 	github.com/xyproto/pinterface/v2 v2.1.2
 	github.com/xyproto/pstore v1.4.2
@@ -109,7 +109,7 @@ require (
 	github.com/xyproto/cookie/v2 v2.2.7 // indirect
 	github.com/xyproto/randomstring v1.2.1 // indirect
 	github.com/xyproto/simplehstore v1.9.0 // indirect
-	github.com/xyproto/simplemaria v1.4.0 // indirect
+	github.com/xyproto/simplemaria v1.4.1 // indirect
 	github.com/xyproto/simplesqlite_noc v1.3.1 // indirect
 	github.com/xyproto/symwalk v1.2.0 // indirect
 	github.com/zeebo/blake3 v0.3.0 // indirect
