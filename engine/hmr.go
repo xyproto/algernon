@@ -79,6 +79,25 @@ func (ac *Config) HMRUpdateHandler(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	urlPaths := []string{"/" + strings.TrimPrefix(req.URL.Path, hmrUpdatePrefix), "/" + filepath.ToSlash(rootRelPath)}
+	if ac.hideDotfiles && (hasDotSegment(urlPaths[0]) || hasDotSegment(urlPaths[1])) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if ac.perm != nil {
+		for _, p := range urlPaths {
+			fileReq := *req
+			fileURL := *req.URL
+			fileURL.Path = p
+			fileURL.RawPath = ""
+			fileReq.URL = &fileURL
+			if ac.permissionRejected(w, &fileReq) {
+				ac.perm.DenyFunction()(w, req)
+				return
+			}
+		}
+	}
+
 	root, err := os.OpenRoot(serverRoot)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)

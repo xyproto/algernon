@@ -507,6 +507,15 @@ func (ac *Config) ServerHeaders(w http.ResponseWriter) {
 	// w.Header().Set("X-Powered-By", name+"/"+version)
 }
 
+func hasDotSegment(urlpath string) bool {
+	for seg := range strings.SplitSeq(urlpath, "/") {
+		if strings.HasPrefix(seg, ".") && seg != ".well-known" {
+			return true
+		}
+	}
+	return false
+}
+
 func domainDirectory(domain string) (string, bool) {
 	domain = strings.TrimSuffix(domain, ".")
 	if !validHostPort(domain) || !filepath.IsLocal(domain) {
@@ -561,18 +570,10 @@ func (ac *Config) RegisterHandlers(mux *http.ServeMux, handlePath, servedir stri
 		filename := utils.URL2filename(servedir, urlpath)
 
 		// Block requests for dotfiles/dot-directories if --hide-dotfiles is set
-		if ac.hideDotfiles {
-			rel := strings.TrimPrefix(urlpath, "/")
-			for seg := range strings.SplitSeq(rel, "/") {
-				if seg == "" {
-					continue
-				}
-				if strings.HasPrefix(seg, ".") && seg != ".well-known" {
-					w.WriteHeader(http.StatusNotFound)
-					ac.LogAccess(req, http.StatusNotFound, 0)
-					return
-				}
-			}
+		if ac.hideDotfiles && hasDotSegment(urlpath) {
+			w.WriteHeader(http.StatusNotFound)
+			ac.LogAccess(req, http.StatusNotFound, 0)
+			return
 		}
 
 		// Remove the trailing slash from the filename, if any

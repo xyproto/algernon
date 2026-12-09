@@ -99,3 +99,47 @@ func TestHMRUpdateHandlerRejectsNonScriptFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestHMRUpdateHandlerRespectsPermissions(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"public.js":       "window.publicValue = 1;\n",
+		"admin/config.js": "window.adminSecret = 'hunter2';\n",
+		"data/user.js":    "window.userSecret = 'hunter3';\n",
+		".hidden.js":      "window.hiddenSecret = 'hunter4';\n",
+		".git/hooks.js":   "window.gitSecret = 'hunter5';\n",
+	} {
+		filename := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filename, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink(filepath.Join(root, "admin", "config.js"), filepath.Join(root, "alias.js")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ac := &Config{
+		serverDirOrFilename: root,
+		hideDotfiles:        true,
+		perm:                &prefixPerm{rejectPrefixes: []string{"/admin", "/data"}},
+	}
+	for _, p := range []string{"admin/config.js", "Admin/config.js", "data/user.js", ".hidden.js", ".git/hooks.js", "alias.js"} {
+		if p == "alias.js" && runtime.GOOS == "windows" {
+			continue
+		}
+		w := httptest.NewRecorder()
+		ac.HMRUpdateHandler(w, httptest.NewRequest("GET", hmrUpdatePrefix+p, nil))
+		if w.Code == 200 || strings.Contains(w.Body.String(), "Secret") {
+			t.Errorf("GET %s%s gave status %d: %s", hmrUpdatePrefix, p, w.Code, w.Body.String())
+		}
+	}
+	w := httptest.NewRecorder()
+	ac.HMRUpdateHandler(w, httptest.NewRequest("GET", hmrUpdatePrefix+"public.js", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "publicValue") {
+		t.Errorf("GET %spublic.js gave status %d: %s", hmrUpdatePrefix, w.Code, w.Body.String())
+	}
+}
