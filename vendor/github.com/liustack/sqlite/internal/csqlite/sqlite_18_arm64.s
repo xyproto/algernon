@@ -1218,7 +1218,7 @@ TEXT ·sqlite3_expanded_sql(SB), $216-24
 	WORD $0x54003082
 	WORD $0xd1000508
 	WORD $0xf100011f
-	WORD $0x54004d6d
+	WORD $0x54004d2d
 	WORD $0x91020294
 	WORD $0x17ffffef
 	WORD $0xf94047e9
@@ -1391,7 +1391,7 @@ TEXT ·sqlite3_expanded_sql(SB), $216-24
 	WORD $0xaa1603e8
 	WORD $0x54000560
 	WORD $0x394002c8
-	WORD $0x34003708
+	WORD $0x34003908
 	WORD $0x910006c9
 	WORD $0xcb0a02c8
 	WORD $0xf240093f
@@ -1825,8 +1825,6 @@ TEXT ·sqlite3_expanded_sql(SB), $216-24
 	WORD $0xf940c108
 	WORD $0xa94c03eb
 	WORD $0x17fffd4e
-	WORD $0xaa1603e9
-	WORD $0x17fffee7
 	WORD $0xa9074ff4
 	WORD $0xaa0d03f4
 	WORD $0xa90c03f0
@@ -1842,7 +1840,9 @@ TEXT ·sqlite3_expanded_sql(SB), $216-24
 	WORD $0x926799a8
 	WORD $0xa94c03f0
 	WORD $0xf940c108
-	WORD $0x17fffd87
+	WORD $0x17fffd89
+	WORD $0xaa1603e9
+	WORD $0x17fffed7
 	WORD $0xf9405feb
 	WORD $0x17fffdea
 	WORD $0xaa0d03f4
@@ -3796,7 +3796,7 @@ TEXT ·sqlite3_get_table_cb(SB), $152-48
 	WORD $0xf9003feb
 	WORD $0x540033a0
 	WORD $0x394001c9
-	WORD $0x34002c09
+	WORD $0x34002cc9
 	WORD $0x910005ca
 	WORD $0xcb0801c8
 	WORD $0xf240095f
@@ -4048,7 +4048,7 @@ TEXT ·sqlite3_get_table_cb(SB), $152-48
 	WORD $0xd1000529
 	WORD $0xf100013f
 	WORD $0xf900c109
-	WORD $0x54000c6d
+	WORD $0x54000c2d
 	WORD $0xd100054a
 	WORD $0xf9003bea
 	WORD $0x17ffffe5
@@ -4142,14 +4142,14 @@ TEXT ·sqlite3_get_table_cb(SB), $152-48
 	WORD $0xb201c3ef
 	WORD $0xf280200d
 	WORD $0x17fffe9a
-	WORD $0xaa0e03ea
-	WORD $0x17fffefd
 	WORD $0xaa1603f4
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
 	WORD $0xa94763ea
 	WORD $0xf94043f6
-	WORD $0x17ffff99
+	WORD $0x17ffff9b
+	WORD $0xaa0e03ea
+	WORD $0x17fffef7
 	WORD $0x92679ac8
 	WORD $0x528002ea
 	WORD $0xf940c109

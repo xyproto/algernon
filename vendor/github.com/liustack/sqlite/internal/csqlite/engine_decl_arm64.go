@@ -2017,6 +2017,7 @@ var missingNames = []string{}
 //   host_now_ms i>i
 //   host_open iiii>i
 //   host_poll i>v
+//   host_queue_table ii>i
 //   host_randomness iii>v
 //   host_read iiiii>i
 //   host_shm_barrier i>v

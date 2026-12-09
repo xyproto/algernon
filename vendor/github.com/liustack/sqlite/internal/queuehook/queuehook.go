@@ -42,6 +42,10 @@ type Signal struct {
 	n       atomic.Uint64
 	waiting atomic.Bool
 	ch      atomic.Pointer[chan struct{}]
+	// tables are the tables of the queues of the file (AddTable), nil for
+	// none. A new list replaces the old one under mu.
+	tables atomic.Pointer[[]string]
+	mu     sync.Mutex
 }
 
 // Queues holds the queues opened through one connector of the driver, one
@@ -168,7 +172,8 @@ var ErrRuled = errors.New("a queue needs a *sql.DB without an authorizer (WithAu
 
 // Register gives the Queue of the queue name in table, of the main database
 // file of a connection of the driver, as sql.Conn.Raw hands it over: in the
-// Queues of the connector of the connection (Queues.Of).
+// Queues of the connector of the connection (Queues.Of). It also lists table
+// on the Signal of the file (Signal.AddTable).
 var Register func(driverConn any, table, name string) (*Queue, error)
 
 // noInterrupt is the key of the mark of NoInterrupt.
@@ -256,4 +261,54 @@ func Consumes() []ConsumeState {
 		out[i] = s
 	}
 	return out
+}
+
+// AddTable lists table, of the main database, as the table of a queue of
+// the file. The driver fires the Signal as a write that inserts into it
+// ends, as for a write with Wake: an INSERT of the program, or one in the
+// body of a trigger. It says whether table was not listed yet.
+func (s *Signal) AddTable(table string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var list []string
+	if l := s.tables.Load(); l != nil {
+		if slices.ContainsFunc(*l, func(t string) bool { return sameTable(t, table) }) {
+			return false
+		}
+		list = slices.Clone(*l)
+	}
+	list = append(list, table)
+	s.tables.Store(&list)
+	return true
+}
+
+// HasTables says AddTable listed a table.
+func (s *Signal) HasTables() bool { return s.tables.Load() != nil }
+
+// HasTable says AddTable listed table, in any case of ASCII letters, as
+// SQLite tells names of tables apart.
+func (s *Signal) HasTable(table string) bool {
+	l := s.tables.Load()
+	return l != nil && slices.ContainsFunc(*l, func(t string) bool { return sameTable(t, table) })
+}
+
+// sameTable says a and b name one table: they are equal but for the case of
+// ASCII letters.
+func sameTable(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if 'A' <= x && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if 'A' <= y && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
 }

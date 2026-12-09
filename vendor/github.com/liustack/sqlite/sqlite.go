@@ -295,6 +295,7 @@ func (c *Connector) setUp(conn *conn) (alone bool, err error) {
 		if conn.wl, err = openWriteLock(path, conn); err != nil {
 			return false, err
 		}
+		cc.SetWakeTables(queueTables{conn.wl})
 		// Another process may replicate the file: the connection then
 		// writes as its replicator needs.
 		conn.wl.probe(path)

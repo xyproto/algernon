@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/liustack/sqlite/internal/csqlite"
 	"github.com/liustack/sqlite/internal/queuehook"
 )
 
@@ -29,7 +30,29 @@ func registerQueue(driverConn any, table, name string) (*queuehook.Queue, error)
 	if c.wl == nil {
 		return nil, errors.New("sqlite: the database has no file")
 	}
+	writeLocks.Lock()
+	s := signalOfFile(c.wl.file)
+	writeLocks.Unlock()
+	if s.AddTable(table) {
+		// Statements sorted before are sorted again, now that an insert
+		// into table wakes the queues.
+		csqlite.WakeTablesChanged()
+	}
 	return c.queues.Of(table, name, c.wl.path), nil
+}
+
+// queueTables are the tables of the queues of the file of a write lock, as
+// the signal of the file lists them (csqlite.WakeTables).
+type queueTables struct{ l *writeLock }
+
+func (q queueTables) Any() bool {
+	s := q.l.signal.Load()
+	return s != nil && s.HasTables()
+}
+
+func (q queueTables) Has(table string) bool {
+	s := q.l.signal.Load()
+	return s != nil && s.HasTable(table)
 }
 
 // signalOfConn is queuehook.Of.

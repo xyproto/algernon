@@ -978,7 +978,11 @@ func (c *conn) runOne(r *request) (outcome, error) {
 		}
 		return skipped, nil
 	}
-	if err := s.s.Sort(); err != nil {
+	sort := func() (outcome, error) {
+		err := s.s.Sort()
+		if err == nil {
+			return ran, nil
+		}
 		if c.c.AutoCommit() {
 			// Sorting the statement again prepared its SQL once more, and
 			// that prepare ended the transaction, as the one above can.
@@ -993,9 +997,24 @@ func (c *conn) runOne(r *request) (outcome, error) {
 		// again, and that prepare too could end the transaction.
 		return notHere, nil
 	}
+	if out, err := sort(); out != ran {
+		return out, err
+	}
 	// Sorted: Mergeable prepares nothing.
 	if !s.s.Mergeable() {
-		return notHere, nil
+		// Its caller found it mergeable. c sorted it when it last prepared
+		// it, or when SQLite last did, which is only as it steps, and a
+		// statement c sends back never steps here: the schema it was
+		// sorted for may be gone (a trigger dropped since). So it is sorted
+		// once more from its SQL. A statement c cannot run costs that
+		// prepare only when its caller and c disagree.
+		s.s.Reclassify()
+		if out, err := sort(); out != ran {
+			return out, err
+		}
+		if !s.s.Mergeable() {
+			return notHere, nil
+		}
 	}
 	// From here the statement has started: its caller no longer leaves. The
 	// arguments of a caller that left are not the request's any more.

@@ -198,6 +198,13 @@ func host_poll_room(a0 uintptr) {
 }
 
 //go:norace
+func host_queue_table_room(a0 uintptr, a1 uintptr) uintptr {
+	r := host_queue_table(a0, a1)
+	goasm_room()
+	return r
+}
+
+//go:norace
 func host_randomness_room(a0 uintptr, a1 uintptr, a2 uintptr) {
 	host_randomness(a0, a1, a2)
 	goasm_room()

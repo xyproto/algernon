@@ -31,6 +31,10 @@ func allocate(fd int, from, size int64, blksize int64) error {
 	return err
 }
 
+// growFirst does nothing on Linux, where a write that fails leaves the size
+// of the file as it was (see os_darwin.go).
+func growFirst(fd int, end int64) (bool, error) { return false, nil }
+
 // openTempFile opens an unnamed file in dir. It fails on a file system
 // without O_TMPFILE, and the caller then makes a named file.
 func openTempFile(dir string) (int, error) {

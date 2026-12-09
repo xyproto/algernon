@@ -383,7 +383,10 @@ func (f *File) ReadAt(p []byte, off int64) int {
 	return OK
 }
 
-// WriteAt writes p at off. A full disk is SQLITE_FULL.
+// WriteAt writes p at off. A full disk is SQLITE_FULL. A write at the start
+// of a file shorter than p makes the file long enough first where a failed
+// write can leave old bytes in it (growFirst). SQLite writes into an empty
+// file only at its start: the header of a journal or a WAL, or page 1.
 func (f *File) WriteAt(p []byte, off int64) int {
 	if ioWatch.Load() != nil {
 		defer watchIO(f.path, OpWrite, time.Now())
@@ -404,6 +407,16 @@ func (f *File) WriteAt(p []byte, off int64) int {
 	}
 	if rc := f.faultOf(OpWrite); rc != OK {
 		return rc
+	}
+	if off == 0 {
+		end := int64(len(p))
+		if grew, err := growFirst(f.fd, end); err == unix.ENOSPC {
+			return Full
+		} else if err != nil {
+			return IOErrWrite
+		} else if grew {
+			tell(ChangeTruncate, f.path, end, nil)
+		}
 	}
 	all, at := p, off
 	for len(p) > 0 {

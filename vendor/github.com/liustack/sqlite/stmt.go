@@ -257,6 +257,12 @@ func (s *stmt) step(ctx context.Context) (res *result, stepped bool, err error) 
 	}
 	_, err = s.s.Step()
 	stop()
+	if s.s.Wakes() {
+		// It inserts into the table of a queue: the signal of the file
+		// fires as the write it is part of ends, as for queuehook.Wake. On
+		// a connection that runs a batch, the write is the batch.
+		s.c.wake = true
+	}
 	if rerr := s.s.Reset(); err == nil {
 		err = rerr
 	}
@@ -316,6 +322,9 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (*rows, erro
 		return nil, err
 	}
 	row, err := s.s.Step()
+	if s.s.Wakes() {
+		c.wake = true // as in step
+	}
 	// Also when it failed: SQLite prepares a PRAGMA again as it steps it,
 	// and sets the value as it does.
 	if s.changesConn {

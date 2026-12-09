@@ -272,6 +272,9 @@ const (
 	// mayWrite: the statement may write though sqlite3_stmt_readonly says it
 	// does not (PRAGMA optimize, which runs ANALYZE inside it).
 	mayWrite = 32
+	// wakes: the statement inserts into the table of a queue of the file
+	// (Wakes).
+	wakes = 64
 )
 
 // Spent says SQLite ran out of memory, failed to read or write a file or
@@ -436,6 +439,7 @@ func (c *Conn) prepare(sql string) (s *Stmt, tail string, err error) {
 	} else {
 		z = a.bytes([]byte(sql))
 	}
+	gen := c.askQueues()
 	w := (*int32)(at(c.classifyWord()))
 	*w = 0
 	r := int32(sqlite3_prepare_v2(a.top, c.db, z, uintptr(len(sql)), pStmt, pTail))
@@ -481,7 +485,7 @@ func (c *Conn) prepare(sql string) (s *Stmt, tail string, err error) {
 		writes = false
 	}
 	asks := c.st.auth != nil
-	return &Stmt{c: c, p: p, kind: kind, writes: writes, asks: asks, slow: asks || kind&readsWALAuto != 0}, tail, nil
+	return &Stmt{c: c, p: p, kind: kind, gen: gen, writes: writes, asks: asks, slow: asks || kind&readsWALAuto != 0}, tail, nil
 }
 
 // NoStatement says that SQLite would prepare no statement from sql, and
@@ -714,6 +718,8 @@ type Stmt struct {
 	c    *Conn
 	p    uintptr
 	kind int32 // what goClassify saw as it was prepared
+	// gen is wakeGen as it was before kind was read.
+	gen uint32
 	// sorted is the count of Reprepares when kind was read, or -1 when the
 	// statement must be sorted again.
 	sorted int
@@ -753,11 +759,12 @@ func (s *Stmt) lost() bool {
 // it is sorted again first (Sort).
 func (s *Stmt) Mergeable() bool {
 	s.Sort()
-	return s.kind == writesMain
+	return s.kind&^wakes == writesMain
 }
 
 // Sort sorts the statement again when SQLite prepared it again since it was
-// last sorted, and gives the error of the prepare that takes. A statement
+// last sorted, or a WakeTables listed another table, and gives the error of
+// the prepare that takes. A statement
 // whose SQL no longer prepares is not mergeable: run on its own connection,
 // it gives its own error. It is sorted again at the next call, as the error
 // may pass (memory that ran out).
@@ -768,14 +775,14 @@ func (s *Stmt) Mergeable() bool {
 // caller in a transaction looks at AutoCommit after an error.
 func (s *Stmt) Sort() error {
 	p := s.Reprepares()
-	if p == s.sorted {
+	if p == s.sorted && s.gen == wakeGen.Load() {
 		return nil
 	}
-	kind, err := s.classify()
+	kind, gen, err := s.classify()
 	s.kind = kind
 	s.slow = s.asks || kind&readsWALAuto != 0
 	if err == nil {
-		s.sorted = p
+		s.sorted, s.gen = p, gen
 	}
 	return err
 }
@@ -787,16 +794,16 @@ func (s *Stmt) Reclassify() { s.sorted = -1 }
 // classify prepares the SQL of the statement once more and gives what
 // goClassify sees now. SQLite prepares it again in sqlite3_step from the
 // same SQL and the same schema. One that does not prepare is private.
-func (s *Stmt) classify() (int32, error) {
+func (s *Stmt) classify() (int32, uint32, error) {
 	t, _, err := s.c.Prepare(cstring(sqlite3_sql(s.c.sp, s.p)))
 	if err != nil {
-		return private, err
+		return private, 0, err
 	}
 	if t == nil {
-		return private, nil
+		return private, wakeGen.Load(), nil
 	}
 	defer t.Finalize()
-	return t.kind, nil
+	return t.kind, t.gen, nil
 }
 
 // ChangesConn says the statement changes the connection itself: a PRAGMA
@@ -920,6 +927,17 @@ func (s *Stmt) Step() (bool, error) {
 		sqlite3_reset(s.c.sp, s.p)
 		return false, ErrRolledBack
 	}
+	// A statement that may write, sorted before a WakeTables listed a table
+	// it did not list, is sorted again: it may insert into that table, and
+	// SQLite does not prepare it again for that. On every path it runs by,
+	// in a transaction or not. With no table ever listed, this is one load
+	// and compare. A prepare that failed may have rolled the transaction
+	// back, so the statement does not run then.
+	if s.writes && s.gen != wakeGen.Load() && s.kind&changesConn == 0 {
+		if err := s.Sort(); err != nil {
+			return false, err
+		}
+	}
 	// A statement that does not read PRAGMA wal_autocheckpoint and was
 	// prepared with no authorizer costs a test here and one after the
 	// step, as before there were authorizers.
@@ -927,7 +945,18 @@ func (s *Stmt) Step() (bool, error) {
 	if s.slow {
 		slow = s.stepBefore()
 	}
+	// While the file has tables of queues, a statement SQLite prepares again
+	// inside the step is sorted by goClassify as it is now: one that inserts
+	// into such a table marks the step (Wakes).
+	cw := s.c.classifyWord()
+	queues := *(*int32)(at(cw + queuesOffset)) != 0
+	if queues {
+		*(*int32)(at(cw + wakesOffset)) = 0
+	}
 	r := int32(sqlite3_step(s.c.sp, s.p))
+	if queues && *(*int32)(at(cw + wakesOffset)) != 0 {
+		s.kind |= wakes
+	}
 	// A callback that panicked during the step leaves no trace in r: the
 	// row it gave, or its end, may be wrong.
 	if err := s.c.brokenErr(); err != nil {

@@ -32,9 +32,10 @@ const (
 	// prepared, the int that says the connection merges (SetMerging), then
 	// the connection, the int that says it refuses the PRAGMAs a
 	// replicated database must not run (SetGuard), then the ints of the
-	// authorizer of the program (authorize.go).
+	// authorizer of the program (authorize.go), and those of the tables of
+	// queues (wake.go).
 	classifyOffset = 64
-	classifySize   = 32
+	classifySize   = 40
 	// rollbackOffset is the word go_count_rollbacks (engine/os.c) counts
 	// the rolled back transactions of the connection in.
 	rollbackOffset = 128
@@ -113,6 +114,9 @@ type stack struct {
 	auth     Authorizer
 	authErr  error
 	authFunc bool
+	// wake is the tables of the queues of the file of the connection
+	// (SetWakeTables), nil for none.
+	wake WakeTables
 	// interrupted gets a token from Conn.Interrupt, which ends the sleep
 	// of a wait for a lock. A token may be left from an interrupt with no
 	// wait: it ends one sleep early, and the lock is tried once more.
