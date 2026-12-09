@@ -1536,7 +1536,7 @@ And then just run it with `algernon server.lua`.
 General information
 -------------------
 
-* Version: 1.19.1
+* Version: 1.19.2
 * License: BSD-3
 * Alexander F. Rødseth &lt;xyproto@archlinux.org&gt;
 

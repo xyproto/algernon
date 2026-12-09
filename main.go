@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	versionString = "Algernon 1.19.1"
+	versionString = "Algernon 1.19.2"
 	description   = "Web Server"
 )
 
