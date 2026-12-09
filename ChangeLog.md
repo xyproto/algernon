@@ -1,5 +1,19 @@
 # Changelog
 
+Changes from 1.19.1 to 1.19.2
+=============================
+
+* security: HMR path handler fix, thanks @SWAN-HTET-NAING.
+* Update dependencies.
+* Update documentation.
+
+Changes from 1.19.0 to 1.19.1
+=============================
+
+* security: Improve path handling on Windows, thanks @2t2ot.
+* Update dependencies.
+* Update documentation.
+
 Changes from 1.18.1 to 1.19.0
 =============================
 
