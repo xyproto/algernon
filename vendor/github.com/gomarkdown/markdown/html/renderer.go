@@ -264,7 +264,7 @@ func (r *Renderer) Image(w io.Writer, node *ast.Image, entering bool) {
 func (r *Renderer) scriptText(w io.Writer, tag string, literal []byte, entering bool) {
 	r.Outs(w, "<"+tag+">")
 	if entering {
-		EscapeHTML(w, removeBackslashEscapes(literal))
+		EscapeHTML(w, removeScriptEscapes(literal))
 	}
 	r.Outs(w, "</"+tag+">")
 }

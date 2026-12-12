@@ -155,14 +155,21 @@ func isDataRasterImage(url []byte) bool {
 }
 
 func appendLanguageAttr(attrs []string, info []byte) []string {
-	if len(info) == 0 {
-		return attrs
-	}
+	// the info string may start with whitespace that came from a character
+	// reference, as in "```&#x20;js"
+	info = bytes.TrimLeft(info, "\t ")
 	if end := bytes.IndexAny(info, "\t "); end >= 0 {
 		info = info[:end]
 	}
+	if len(info) == 0 {
+		return attrs
+	}
 	var class bytes.Buffer
-	class.WriteString(`class="language-`)
+	class.WriteString(`class="`)
+	// like cmark, "```language-r" is r code, not language-r code
+	if !bytes.HasPrefix(info, []byte("language-")) {
+		class.WriteString("language-")
+	}
 	EscapeHTML(&class, info)
 	class.WriteByte('"')
 	return append(attrs, class.String())

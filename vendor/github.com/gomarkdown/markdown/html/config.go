@@ -10,11 +10,11 @@ import (
 // Flags control optional behavior of the HTML renderer.
 type Flags int
 
-// IDTag is the former package-wide name of the HTML attribute that holds a
-// block attribute's ID. Renderers do not read it, so setting it cannot race
-// with rendering. Set RendererOptions.IDTag on each renderer instead.
+// IDTag names the attribute that holds a block attribute's ID in the output
+// of the package-level BlockAttrs. Renderers do not read it: set
+// RendererOptions.IDTag on each renderer instead.
 //
-// Deprecated: setting IDTag has no effect.
+// Deprecated: use BlockAttrsWithIDTag, which takes the name as an argument.
 var IDTag = "id"
 
 const (

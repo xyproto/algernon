@@ -111,6 +111,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"weak"
 
 	"github.com/liustack/sqlite/internal/csqlite"
 	"github.com/liustack/sqlite/internal/queuehook"
@@ -163,9 +164,14 @@ type Connector struct {
 	// Stats (queuehook.Register).
 	queues queuehook.Queues
 	// closers are run by Close, in order (onClose). closed says Close ran.
+	// signal is the signal of the file of the connector, once a queue asked
+	// for it (queuehook.Of), which Close fires. It is weak, so that the
+	// driver lets go of the signal (addSignal) while the program keeps the
+	// sql.DB.
 	closeMu sync.Mutex
 	closers []*func() error
 	closed  bool
+	signal  weak.Pointer[queuehook.Signal]
 }
 
 // NewConnector parses dsn, for sql.OpenDB. Its connections get what
@@ -513,18 +519,37 @@ func (c *conn) execPragma(stmt string) error {
 		strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), ";")) == "" {
 		return c.c.Exec(stmt)
 	}
-	if want, ok := pragmaSetsJournalMode(strings.TrimPrefix(stmt, "PRAGMA ")); ok {
-		// The mode the file has already is only read, as in setWAL.
-		if mode, err := c.journalMode(); err == nil && strings.EqualFold(mode, want) {
+	if _, ok := pragmaSetsJournalMode(strings.TrimPrefix(stmt, "PRAGMA ")); ok {
+		// It sets a rollback journal mode. SQLite keeps only WAL mode in
+		// the file: a rollback mode is the connection's own, and to change
+		// from one to another writes nothing (it may delete a journal file
+		// it would have kept, when no other connection writes). Only
+		// leaving WAL mode writes the file. So the mode of the file is
+		// read, as in setWAL, and the write lock taken only for WAL.
+		//
+		// That read is the first of the file, which with a rollback
+		// journal a writer of the process keeps out while it commits.
+		// Waiting for the gap after that commit, the connection would race
+		// the next writer, and with every core busy the writers win each
+		// time: it would wait half its busy timeout (gapWait) before it
+		// opened. So then it waits for the write lock, in turn with the
+		// writers, and runs the PRAGMA under it. A write transaction that
+		// has not started to commit does not keep the read out, and the
+		// connection does not wait for it.
+		c.toQueue = true
+		mode, err := c.journalMode()
+		c.toQueue = false
+		if err == nil && !strings.EqualFold(mode, "wal") {
 			return c.c.Exec(stmt)
 		}
-	}
-	writes, err := c.pragmaWrites(stmt)
-	if err != nil {
-		return err
-	}
-	if !writes {
-		return c.c.Exec(stmt)
+	} else {
+		writes, err := c.pragmaWrites(stmt)
+		if err != nil {
+			return err
+		}
+		if !writes {
+			return c.c.Exec(stmt)
+		}
 	}
 	// The driver's checkpoints, not SQLite's, as the lock is given back.
 	c.takeCheckpoints()
@@ -533,7 +558,7 @@ func (c *conn) execPragma(stmt string) error {
 		return err
 	}
 	c.hold()
-	err = c.c.Exec(stmt)
+	err := c.c.Exec(stmt)
 	c.endWrite()
 	return err
 }
@@ -577,7 +602,8 @@ func pragmaSetsWAL(p string) bool {
 }
 
 // pragmaSetsJournalMode says p, a _pragma value, sets the journal mode of
-// the main database (and with no schema, the attached ones), and to which:
+// the main database (and with no schema, the attached ones) and runs
+// nothing else, and to which mode:
 // "journal_mode(delete)", "main.journal_mode = 'delete'".
 func pragmaSetsJournalMode(p string) (mode string, ok bool) {
 	schema, name, rest := pragmaParts(p)
@@ -594,6 +620,10 @@ func pragmaSetsJournalMode(p string) (mode string, ok bool) {
 		return "", false
 	}
 	rest = strings.TrimSpace(rest)
+	if strings.Contains(rest, ";") {
+		// Another statement follows, which may write.
+		return "", false
+	}
 	if n := len(rest); n >= 2 && (rest[0] == '\'' || rest[0] == '"') && rest[n-1] == rest[0] {
 		rest = rest[1 : n-1]
 	}
@@ -660,10 +690,15 @@ func (c *Connector) Close() error {
 	fs := c.closers
 	c.closers = nil
 	c.closed = true
+	sig := c.signal.Value()
 	c.closeMu.Unlock()
 	var errs []error
 	for _, f := range fs {
 		errs = append(errs, (*f)())
+	}
+	// A queue that waits on the database looks again, and finds it closed.
+	if sig != nil {
+		sig.Fire()
 	}
 	return errors.Join(errs...)
 }

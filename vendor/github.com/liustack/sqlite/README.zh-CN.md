@@ -1,4 +1,4 @@
-<!-- translatedFrom: 8a3595d4b702 -->
+<!-- translatedFrom: 172b07c4d57c -->
 <h1 align="center"><img src="assets/brand/sqlite-banner.png" alt="SQLite driver for Go"></h1>
 
 <p align="center"><b>全网最快的 cgo-free SQLite 驱动，完全兼容 Go 的 <code>database/sql</code>。<br>自带数据实时备到 Cloudflare R2，让你的应用在单台 VPS 上也能稳定可靠。<br>并发写按顺序排队，<code>database is locked</code> 只代表真过载，不再是运气不好。</b></p>
@@ -31,7 +31,7 @@
 | `database is locked` | 256 个 goroutine 连写 30 秒，0 次 locked，mattn 269 次（[怎么做到的](docs/database-is-locked.zh-CN.md)） |
 | 一次只能一个写入者 | 64 个 goroutine、`synchronous=FULL`，每秒 54,149 次写，mattn 804 次（[合并提交](docs/group-commit.zh-CN.md)） |
 | 数据只在一台机器上 | 每次提交约一秒后就在 R2 里。换台机器从旧机器停下的地方接着跑，上线删错了数据，一个调用就能拿到删之前的一份拷贝（[复制](docs/replication.zh-CN.md)） |
-| 后台任务得上 Redis 或 RabbitMQ | 每条消息落盘后调用才返回：64 个 goroutine 每秒发布 37,780 条，RabbitMQ 仲裁队列 18,295 条，取走的和它差不多（[队列](docs/queue-compared.zh-CN.md)） |
+| 后台任务得上 Redis 或 RabbitMQ | 每条消息落盘后调用才返回：64 个 goroutine 每秒发布 31,785 条，RabbitMQ 仲裁队列 17,809 条，取走 15,458 条，它是 18,976 条（[队列](docs/queue-compared.zh-CN.md)） |
 | cgo | 不用 cgo，不用 C 编译器，按主键读一行 3.83 µs，mattn（cgo）7.36 µs（[基准测试](#基准测试)） |
 
 数字测自 linux/amd64，AMD EPYC 7B13，4 核。剩下的就是你的业务了。
@@ -215,7 +215,7 @@ err = q.Consume(ctx, func(ctx context.Context, m *queue.Message) error {
 
 - **和你自己的写入一起发布。** `q.PublishTx(ctx, tx, body)` 把消息放进你的事务里提交：订单和它的邮件要么都在，要么都不在。消息中间件做不到这一点。
 - **崩溃不丢东西。** 发布了的消息和任何一次提交一样牢靠。处理函数失败或 panic，过一会儿再跑一遍，试满 20 次的消息成为死信，`Dead` 列出来，`Requeue` 放回去。一个进程死了，下一个进程在 30 秒内接手它的消息。
-- **同样安全时和 RabbitMQ 一个速度级别，不是处处更快。** 单条发布更多，取走的差不多。两边每个消费者都拿着 100 条时，RabbitMQ 清积压的速度是这个队列的 1.2 到 3 倍，而处理持续的流量，这个队列的速度约是 RabbitMQ 的 2 倍（[对比](docs/queue-compared.zh-CN.md)）。
+- **同样安全时和 RabbitMQ 一个速度级别，不是处处更快。** 单条发布更多，消费者少的时候取走的差不多。两边每个消费者都拿着 100 条时，RabbitMQ 清积压的速度是这个队列的 1.4 到 4 倍，而处理持续的流量，这个队列的速度是 RabbitMQ 的 1.4 到 2.2 倍（[对比](docs/queue-compared.zh-CN.md)）。
 - **只在一台机器上。** 队列是一个文件里的一张表。程序跑在多台机器上，就得用消息中间件。
 
 订阅、死信、队列留什么、有哪些限制：[放在数据库里的队列](docs/queue.zh-CN.md)。
@@ -337,9 +337,9 @@ sqlite.Register(sqlite.Join(regexp.Option(), uuid.Option()))
 | [语句缓存](docs/query-cache.zh-CN.md) | 想知道驱动替你留下哪些语句，以及留下的语句为什么不会读到旧东西 |
 | [用 Go 程序把 SQLite 备份到 S3 或 Cloudflare R2，并恢复](docs/replication.zh-CN.md) | 想把数据库复制到 S3、R2 或 MinIO，或者从副本恢复 |
 | [Go 里用 SQLite 做任务队列：不用 Redis 的后台任务](docs/queue.zh-CN.md) | 想在后台发邮件、调 webhook，失败了自动重试，进程死了也一条不丢 |
-| [队列和 RabbitMQ、BullMQ、honker 对比](docs/queue-compared.zh-CN.md) | 想知道不上 RabbitMQ、不上 Redis，只用数据库里一张表够不够 |
+| [队列和 RabbitMQ、BullMQ、honker 对比](docs/queue-compared.zh-CN.md) | 想知道不上 RabbitMQ、不上 Redis，只用数据库里的队列够不够 |
 | [用 SQLite 做实时更新和变化通知](docs/realtime.zh-CN.md) | 一行提交了，页面、看板或缓存马上跟着变，别的进程和 sqlite3 命令行写的也算 |
-| [让搜索索引或缓存跟一张表保持一致](docs/watcher.zh-CN.md) | 每个提交了的改动都会交给你的代码，别的进程和 sqlite3 命令行写的也算，程序停着时也不丢 |
+| [让搜索索引或缓存跟一张表保持一致](docs/cdc.zh-CN.md) | 每个提交了的改动都会交给你的代码，别的进程和 sqlite3 命令行写的也算，程序停着时也不丢 |
 | [Laravel for Go](docs/laravel-go.zh-CN.md) | 用 SQLite 做 Laravel for Go 应用，想在里面用这个驱动和它的队列 |
 | [所有核都忙的时候](docs/busy-cores.zh-CN.md) | 读或写偶尔要等几十毫秒以上，或者只在一两个核上跑 |
 | [运行 LLM 或用户写的 SQL](docs/untrusted-sql.zh-CN.md) | 程序要跑 LLM、agent 或用户写的 SQL，或者要打开用户上传的文件 |

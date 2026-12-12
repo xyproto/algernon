@@ -92,9 +92,6 @@ func commonMarkDedentFrom(data []byte, startColumn, width int) []byte {
 		column = commonMarkNextColumn(column, data[i])
 		i++
 	}
-	if (startColumn+width)%4 != 0 {
-		i, column = commonMarkSkipIndent(data, i, column)
-	}
 	if extra := column - startColumn - width; extra > 0 {
 		// spaces before data[i] can stay as they are, which saves copying the
 		// rest of the line; only part of a tab has to become spaces
@@ -104,6 +101,140 @@ func commonMarkDedentFrom(data []byte, startColumn, width int) []byte {
 		return append(bytes.Repeat([]byte{' '}, extra), data[i:]...)
 	}
 	return data[i:]
+}
+
+// commonMarkExpandTabs turns into spaces the tabs that the parse of a
+// container's content will measure: the indentation and the space after the
+// block quote and list item markers that open nested containers at the start
+// of line, and up to four columns of indentation after them. line is content
+// that starts at column, but is parsed as if it started at column 0, where
+// such a tab would have a different width: in "- -\t\tfoo" the first tab is
+// at column 3 and one column wide. Other tabs, as in paragraph text or code,
+// are left as they are. When paragraph is true, line may continue a
+// paragraph, and a list item that can't interrupt one is text. items are the
+// containers that earlier lines left open, as in commonMarkContinuation: a
+// line indented to the content of an open list item is indented from there.
+// If literal >= 0, line is in fenced code or an HTML block in the innermost of
+// items: only the indentation that it loses, up to the content of items and
+// then literal more columns, is measured.
+func commonMarkExpandTabs(line []byte, column int, paragraph bool, items []int, literal int) []byte {
+	if bytes.IndexByte(line, '\t') < 0 {
+		return line
+	}
+	out := make([]byte, 0, len(line)+8)
+	i := 0
+	// expand the spaces and tabs at line[i:] until column reaches limit; a tab
+	// that crosses it becomes spaces as a whole
+	expand := func(limit int) {
+		for i < len(line) && column < limit && (line[i] == ' ' || line[i] == '\t') {
+			next := commonMarkNextColumn(column, line[i])
+			for ; column < next; column++ {
+				out = append(out, ' ')
+			}
+			i++
+		}
+	}
+	nonThematic := commonMarkNonThematic(line)
+	start := column
+	for depth := 0; depth < maxNesting; depth++ {
+		// the open items before the next block quote that the indentation
+		// reaches
+		_, end := commonMarkSkipIndent(line, i, column)
+		reached := 0
+		for len(items) > 0 && items[0] != quoteMark && items[0] <= end-start {
+			reached = items[0]
+			items = items[1:]
+		}
+		if len(items) > 0 && items[0] != quoteMark {
+			// the line closes the items it doesn't reach, and the fenced code
+			// or HTML block in them
+			items, literal, paragraph = nil, -1, false
+		}
+		if literal >= 0 && len(items) == 0 {
+			expand(start + reached + literal)
+			break
+		}
+		expand(start + reached + 4)
+		if column-start-reached >= 4 || i == len(line) {
+			break // indented code or a blank line
+		}
+		rest := line[i:]
+		if literal >= 0 && rest[0] != '>' {
+			literal, paragraph = -1, false // the line closes the block quote
+		}
+		if rest[0] == '>' {
+			out = append(out, '>')
+			i++
+			column++
+			start = column
+			if i < len(line) && (line[i] == ' ' || line[i] == '\t') {
+				start++
+			}
+			expand(column + 1)
+			if len(items) > 0 {
+				items = items[1:]
+			}
+			continue
+		}
+		if (nonThematic == 0 || len(rest) < nonThematic) && commonMarkThematic(rest) {
+			break
+		}
+		// a list item marker, as in commonMarkListPrefix
+		n := 0
+		if c := rest[0]; c == '-' || c == '+' || c == '*' {
+			n = 1
+		} else if d := textutil.SkipDigits(rest, 0); d > 0 && d <= 9 && d < len(rest) && (rest[d] == '.' || rest[d] == ')') {
+			n = d + 1
+		}
+		if n == 0 || n < len(rest) && rest[n] != ' ' && rest[n] != '\t' {
+			break
+		}
+		after, end := commonMarkSkipIndent(line, i+n, column+n)
+		if paragraph {
+			number, _ := strconv.Atoi(string(rest[:n-1]))
+			if n > 1 && number != 1 || after == len(line) {
+				break
+			}
+		}
+		out = append(out, rest[:n]...)
+		i += n
+		column += n
+		items = nil
+		markerEnd := column
+		if end-markerEnd > 4 {
+			// one column of padding, then indented code
+			expand(markerEnd + 5)
+			break
+		}
+		expand(markerEnd + 4)
+		start = column
+	}
+	if bytes.IndexByte(line[:i], '\t') < 0 {
+		return line
+	}
+	return append(out, line[i:]...)
+}
+
+// commonMarkNonThematic returns the length of the suffix of line that starts
+// at its last byte that is neither a space nor the marker of a thematic break
+// at the end, or 0. Removing container prefixes only changes the start of the
+// line, so while what's left is at least this long, it isn't a thematic break.
+// This way a line of many nested list markers isn't scanned again for each.
+func commonMarkNonThematic(line []byte) int {
+	var marker byte
+	for i := len(line) - 1; i >= 0; i-- {
+		c := line[i]
+		if c == ' ' || c == '\t' {
+			continue
+		}
+		if marker == 0 && (c == '-' || c == '*' || c == '_') {
+			marker = c
+		}
+		if c != marker {
+			return len(line) - i
+		}
+	}
+	return 0
 }
 
 func commonMarkHeading(data []byte) (level int, content []byte) {
@@ -543,37 +674,108 @@ type commonMarkContinuation struct {
 	paragraph bool
 	fence     byte
 	count     int
-	html      int
-	closer    string
+	// the indentation of the fence's opening line, which its lines lose
+	fenceIndent int
+	html        int
+	closer      string
+	// the containers opened by earlier lines, innermost last: quoteMark for a
+	// block quote, or the content column of a list item, counted from the
+	// start of the line or of the enclosing quote's content. Their lines are
+	// read without the quote markers and that indentation.
+	items []int
+	// the innermost item began with an empty line and has no content yet: a
+	// blank line ends it
+	emptyItem bool
 }
 
+// literal returns how many columns of indentation a line in the open fenced
+// code loses after its containers' (0 in an HTML block), or -1 outside them.
+func (s *commonMarkContinuation) literal() int {
+	if s.fence != 0 {
+		return s.fenceIndent
+	}
+	if s.html != 0 {
+		return 0
+	}
+	return -1
+}
+
+// quoteMark stands for a block quote in commonMarkContinuation.items.
+const quoteMark = -1
+
 func (s *commonMarkContinuation) feed(line []byte) {
-	// Removing prefixes only changes the start of the line. A thematic break
-	// has spaces and one kind of marker, so while what's left still has a byte
-	// that is neither a space nor the last marker, it isn't one. This way a
-	// line of many nested list markers isn't scanned again for each of them.
-	nonThematic := 0 // length of the line suffix that starts at such a byte
-	var marker byte
-	for i := len(line) - 1; i >= 0; i-- {
-		c := line[i]
-		if c == ' ' || c == '\t' {
-			continue
-		}
-		if marker == 0 && (c == '-' || c == '*' || c == '_') {
-			marker = c
-		}
-		if c != marker {
-			nonThematic = len(line) - i
-			break
+	// A line indented to the content of a nested list item belongs to it, so
+	// read it as that item's parser will: in "1.  a\n\n     b" the b line is
+	// paragraph text, not an indented code block. A less indented line closes
+	// the items it doesn't reach, unless it is a lazy paragraph continuation.
+	if commonMarkBlank(line) && s.emptyItem {
+		s.items = s.items[:len(s.items)-1]
+	}
+	if commonMarkBlank(line) {
+		// a line without the marker ends a block quote
+		for i, c := range s.items {
+			if c == quoteMark {
+				s.items = s.items[:i]
+				break
+			}
 		}
 	}
+	s.emptyItem = false
+	base := 0
+	// whether the paragraph this line may continue is still open in the
+	// container the line's first marker would be in
+	open := s.paragraph
+	if len(s.items) > 0 && !commonMarkBlank(line) {
+		// match the open containers in order: a quote needs its marker, an
+		// item enough indentation
+		n, rest, restBase := 0, line, 0
+		for n < len(s.items) {
+			if s.items[n] == quoteMark {
+				prefix := commonMarkQuotePrefix(commonMarkDedent(rest, restBase))
+				if prefix == 0 {
+					break
+				}
+				rest, restBase = commonMarkQuoteContent(commonMarkDedent(rest, restBase), prefix), 0
+			} else if !commonMarkBlank(rest) && commonMarkIndent(rest) < s.items[n] {
+				break
+			} else {
+				restBase = s.items[n]
+			}
+			n++
+		}
+		// what follows the matched containers decides whether the line is
+		// lazy: a quote marker they consume doesn't interrupt the paragraph
+		cur := commonMarkDedent(rest, restBase)
+		_, isItem := commonMarkListPrefix(cur)
+		if n == len(s.items) || !s.paragraph || isItem || commonMarkInterrupts(cur) {
+			open = open && n == len(s.items)
+			s.items = s.items[:n]
+			line, base = commonMarkDedent(rest, restBase), restBase
+		}
+	}
+	nonThematic := commonMarkNonThematic(line)
 	// content nested deeper than maxNesting is not parsed
 	for depth := 0; depth < maxNesting; depth++ {
 		if prefix := commonMarkQuotePrefix(line); prefix > 0 {
 			line = commonMarkQuoteContent(line, prefix)
+			if s.fence == 0 && s.html == 0 && len(s.items) < maxNesting {
+				s.items = append(s.items, quoteMark)
+				base = 0
+			}
 			continue
 		}
 		if m, ok := commonMarkListPrefix(line); ok && (nonThematic > 0 && len(line) >= nonThematic || !commonMarkThematic(line)) {
+			// An item that is empty or numbered other than 1 can't interrupt
+			// a paragraph: "10. b" right after paragraph text continues it.
+			if depth == 0 && open && (m.ordered && m.start != 1 || commonMarkBlank(m.content)) {
+				break
+			}
+			// In fenced code or HTML a marker is text.
+			if s.fence == 0 && s.html == 0 && len(s.items) < maxNesting {
+				base += m.width
+				s.items = append(s.items, base)
+				s.emptyItem = commonMarkBlank(m.content)
+			}
 			line = m.content
 			continue
 		}
@@ -588,7 +790,7 @@ func (s *commonMarkContinuation) feed(line []byte) {
 		return
 	}
 	if s.html != 0 {
-		if s.html >= 6 && commonMarkBlank(line) || s.closer != "" && strings.Contains(strings.ToLower(string(line)), s.closer) {
+		if s.html >= 6 && commonMarkBlank(line) || commonMarkHTMLEnds(line, s.closer) {
 			s.html = 0
 		}
 		s.paragraph = false
@@ -598,13 +800,13 @@ func (s *commonMarkContinuation) feed(line []byte) {
 		s.paragraph = false
 		return
 	}
-	if marker, count, _, _ := commonMarkFence(line); marker != 0 {
-		s.fence, s.count = marker, count
+	if marker, count, indent, _ := commonMarkFence(line); marker != 0 {
+		s.fence, s.count, s.fenceIndent = marker, count, indent
 		s.paragraph = false
 		return
 	}
 	if kind, closer := commonMarkHTMLStart(line); kind > 0 && (!s.paragraph || kind < 7) {
-		if closer == "" || !strings.Contains(strings.ToLower(string(line)), closer) {
+		if closer == "" || !commonMarkHTMLEnds(line, closer) {
 			s.html, s.closer = kind, closer
 		}
 		s.paragraph = false
@@ -629,7 +831,14 @@ func (p *Parser) commonMarkQuote(data []byte) int {
 		line, end := commonMarkLine(data[i:])
 		lazy := p.commonMarkLazy(data[i:])
 		if prefix := commonMarkQuotePrefix(line); prefix > 0 {
+			column := prefix
+			if prefix < len(line) && (line[prefix] == ' ' || line[prefix] == '\t') {
+				column++
+			}
 			line = commonMarkQuoteContent(line, prefix)
+			if !lazy {
+				line = commonMarkExpandTabs(line, column, state.paragraph, state.items, state.literal())
+			}
 			state.feed(line)
 		} else if !state.paragraph || commonMarkBlank(line) || commonMarkInterrupts(line) {
 			break
@@ -671,6 +880,7 @@ func (p *Parser) commonMarkList(data []byte, first commonMarkListMarker) int {
 		if p.commonMarkLazy(data[i:]) {
 			lazyOffsets = append(lazyOffsets, 0)
 		}
+		m.content = commonMarkExpandTabs(m.content, m.width, false, nil, -1)
 		work.Write(m.content)
 		work.WriteByte('\n')
 		var state commonMarkContinuation
@@ -678,25 +888,35 @@ func (p *Parser) commonMarkList(data []byte, first commonMarkListMarker) int {
 		i += end
 		blankStart := -1
 		betweenItems := false
+		// An item can begin with at most one blank line: one that is still
+		// empty ends at a blank line. Once it has content, it goes on after
+		// blank lines like any other item.
+		hasContent := len(m.content) > 0
 		for i < len(data) {
 			line, end = commonMarkLine(data[i:])
 			if commonMarkBlank(line) {
 				if blankStart < 0 {
 					blankStart = i
 				}
+				// whitespace past the item's indentation belongs to the
+				// content, as in fenced code
+				work.Write(commonMarkExpandTabs(commonMarkDedent(line, m.width), m.width, false, state.items, state.literal()))
 				work.WriteByte('\n')
-				state.paragraph = false
+				state.feed(nil)
 				i += end
 				continue
 			}
-			if commonMarkIndent(line) >= m.width && (len(m.content) > 0 || blankStart < 0) {
+			if commonMarkIndent(line) >= m.width && (hasContent || blankStart < 0) {
+				content := commonMarkDedent(line, m.width)
 				if p.commonMarkLazy(data[i:]) {
 					lazyOffsets = append(lazyOffsets, work.Len())
+				} else {
+					content = commonMarkExpandTabs(content, m.width, state.paragraph, state.items, state.literal())
 				}
-				content := commonMarkDedent(line, m.width)
 				work.Write(content)
 				work.WriteByte('\n')
 				state.feed(content)
+				hasContent = true
 				blankStart = -1
 				i += end
 				continue
@@ -718,7 +938,9 @@ func (p *Parser) commonMarkList(data []byte, first commonMarkListMarker) int {
 		if p.commonMarkBlocks(work.Bytes()) {
 			list.Tight = false
 		}
-		if blankStart >= 0 {
+		// blank lines inside fenced code or an HTML block that is still
+		// open at the next item are content, not a gap between items
+		if blankStart >= 0 && (state.fence == 0 && state.html == 0 || !betweenItems) {
 			if betweenItems {
 				list.Tight = false
 			} else {
@@ -777,12 +999,12 @@ func commonMarkHTMLStart(line []byte) (kind int, closer string) {
 	for _, tag := range []string{"script", "pre", "style", "textarea"} {
 		prefix := "<" + tag
 		if strings.HasPrefix(lower, prefix) && (len(line) == len(prefix) || line[len(prefix)] == '>' || IsSpace(line[len(prefix)])) {
-			return 1, "</" + tag + ">"
+			return 1, commonMarkRawEnd
 		}
 	}
 	for index, pair := range [][2]string{{"<!--", "-->"}, {"<?", "?>"}, {"<!", ">"}, {"<![CDATA[", "]]>"}} {
 		if bytes.HasPrefix(line, []byte(pair[0])) {
-			if index == 2 && (len(line) <= 2 || line[2] < 'A' || line[2] > 'Z') {
+			if index == 2 && (len(line) <= 2 || !IsLetter(line[2])) {
 				continue
 			}
 			return index + 2, pair[1]
@@ -802,6 +1024,28 @@ func commonMarkHTMLStart(line []byte) (kind int, closer string) {
 	return
 }
 
+// commonMarkRawEnd stands for the end condition of an HTML block of kind 1,
+// which any of its four end tags meets: <script> ends at </textarea> too.
+const commonMarkRawEnd = "</script>|</pre>|</style>|</textarea>"
+
+// commonMarkHTMLEnds reports whether line contains closer, the end condition
+// returned by commonMarkHTMLStart.
+func commonMarkHTMLEnds(line []byte, closer string) bool {
+	if closer == "" {
+		return false
+	}
+	lower := strings.ToLower(string(line))
+	if closer == commonMarkRawEnd {
+		for _, c := range strings.Split(closer, "|") {
+			if strings.Contains(lower, c) {
+				return true
+			}
+		}
+		return false
+	}
+	return strings.Contains(lower, closer)
+}
+
 func (p *Parser) commonMarkHTML(data []byte, kind int, closer string) int {
 	i := 0
 	for i < len(data) {
@@ -810,7 +1054,7 @@ func (p *Parser) commonMarkHTML(data []byte, kind int, closer string) int {
 			break
 		}
 		i += end
-		if closer != "" && strings.Contains(strings.ToLower(string(line)), closer) {
+		if commonMarkHTMLEnds(line, closer) {
 			break
 		}
 	}

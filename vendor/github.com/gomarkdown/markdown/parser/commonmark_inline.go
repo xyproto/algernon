@@ -584,6 +584,26 @@ func commonMarkLabelEnd(data []byte, start int) int {
 	return -1
 }
 
+// commonMarkReferences decodes the entity and numeric character references in
+// source, leaving backslashes as they are.
+func commonMarkReferences(source []byte) []byte {
+	if bytes.IndexByte(source, '&') < 0 {
+		return source
+	}
+	result := make([]byte, 0, len(source))
+	for i := 0; i < len(source); i++ {
+		if source[i] == '&' {
+			if n, node := entity(nil, source, i); n > 0 {
+				result = append(result, node.AsLeaf().Literal...)
+				i += n - 1
+				continue
+			}
+		}
+		result = append(result, source[i])
+	}
+	return result
+}
+
 func commonMarkLiteral(source []byte) []byte {
 	if source == nil {
 		return nil
@@ -728,9 +748,12 @@ func commonMarkAngle(source []byte, offset int, closers *[4]nextMatchCache) (int
 	}
 	if end := gt - offset; end > 1 {
 		label := data[1:end]
-		if commonMarkAutolink.Match(label) || commonMarkEmail.Match(label) {
+		if email := commonMarkEmail.Match(label); email || commonMarkAutolink.Match(label) {
+			// like cmark and commonmark.js, decode character references
+			// but not backslash escapes: <http://&gt;> links to http://%3E
+			label = commonMarkReferences(label)
 			destination := commonMarkURL(label)
-			if commonMarkEmail.Match(label) {
+			if email {
 				destination = textutil.Concat("mailto:", destination)
 			}
 			link := &ast.Link{Destination: destination}
@@ -751,7 +774,7 @@ func commonMarkAngle(source []byte, offset int, closers *[4]nextMatchCache) (int
 			return 0, nil
 		}
 	}
-	if len(data) > 2 && data[1] == '!' && data[2] >= 'A' && data[2] <= 'Z' {
+	if len(data) > 2 && data[1] == '!' && IsLetter(data[2]) {
 		end := gt - offset + 1
 		return end, &ast.HTMLSpan{Leaf: ast.Leaf{Literal: data[:end]}}
 	}

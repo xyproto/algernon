@@ -93,6 +93,9 @@ func (c *conn) busyWait(sleep time.Duration, late bool, interrupted <-chan struc
 			freed = l.freed
 		case l.keepOut.Load() > 0:
 			// A writer of the process keeps it out.
+			if c.toQueue {
+				return false, false
+			}
 			if waited, ok := l.gapWait(sleep, late, interrupted, done); waited {
 				return ok, false
 			}

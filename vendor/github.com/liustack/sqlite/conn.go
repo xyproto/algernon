@@ -72,6 +72,10 @@ type conn struct {
 	// opens: a write of a PRAGMA of the DSN is not a write of the program
 	// (writeLock.wrote).
 	settingUp bool
+	// toQueue says a read that a writer of the process keeps out of the
+	// file gets SQLITE_BUSY at once, so that the connection waits for the
+	// write lock instead (execPragma).
+	toQueue bool
 	// holdFrames and holdSalt are the WAL as the connection took the write
 	// lock, while the file was not known to be written (walMoved): holdOK
 	// is false when the connection had not read the WAL then.
@@ -279,6 +283,9 @@ func (c *conn) Close() error {
 			// on after.
 			held = true
 		}
+	}
+	if c.wl != nil {
+		c.wl.leave()
 	}
 	err := c.c.Close()
 	if held {

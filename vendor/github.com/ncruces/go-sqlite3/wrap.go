@@ -32,7 +32,7 @@ func createWrapper(ctx context.Context) (*sqlite3_wrap.Wrapper, error) {
 	if cfg, ok := ctx.Value(configKey{}).(int64); ok {
 		mem.Max = max(cfg, int64(len(mem.Buf))/65536)
 	}
-	mem.Grow(5 /*320KB*/, mem.Max)
+	mem.Grow(16 /*1MB*/, mem.Max)
 
 	env := env{&sqlite3_wrap.Wrapper{Memory: mem}}
 	env.Module = sqlite3_wasm.New(env)

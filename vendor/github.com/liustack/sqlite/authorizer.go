@@ -275,6 +275,18 @@ func WithDefensive() Option {
 	}}
 }
 
+// triggerDepth is how deep the triggers of a connection may fire triggers:
+// the last LimitTriggerDepth given, or SQLite's own limit.
+func (o *options) triggerDepth() int {
+	depth := math.MaxInt32
+	for _, l := range o.limits {
+		if Limit(l[0]) == LimitTriggerDepth {
+			depth = l[1]
+		}
+	}
+	return depth
+}
+
 // ruled says the options set rules on the connections: an authorizer,
 // limits or defensive mode.
 func (o *options) ruled() bool { return o.auth != nil || len(o.limits) > 0 || o.defensive }

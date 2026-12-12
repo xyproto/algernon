@@ -287,6 +287,8 @@ func (p *Parser) Parse(input []byte) ast.Node {
 
 	if p.Opts.Flags&CommonMark != 0 {
 		p.Doc.(*ast.Document).CommonMark = true
+		// like cmark and commonmark.js, a byte order mark isn't content
+		input = bytes.TrimPrefix(input, []byte("\ufeff"))
 		if bytes.IndexByte(input, 0) >= 0 {
 			input = bytes.ReplaceAll(input, []byte{0}, []byte("\ufffd"))
 		}

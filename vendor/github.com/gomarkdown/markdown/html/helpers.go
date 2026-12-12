@@ -48,10 +48,18 @@ func IsListItemTerm(node ast.Node) bool {
 func Slugify(in []byte) []byte { return textutil.Slugify(in) }
 
 // BlockAttrs returns the serialized block attributes attached to node.
-// The ID attribute is named "id". A renderer uses RendererOptions.IDTag.
+// The ID attribute is named after the package variable IDTag. Use
+// BlockAttrsWithIDTag to name it without a global. A Renderer uses
+// RendererOptions.IDTag instead.
 //
 // The renderer itself doesn't write all of them: see Renderer.blockAttrs.
-func BlockAttrs(node ast.Node) []string { return blockAttrs(node, "id", nil) }
+func BlockAttrs(node ast.Node) []string { return blockAttrs(node, IDTag, nil) }
+
+// BlockAttrsWithIDTag is BlockAttrs with the ID attribute named idTag,
+// such as "anchor" for xml2rfc. An empty idTag means "id".
+func BlockAttrsWithIDTag(node ast.Node, idTag string) []string {
+	return blockAttrs(node, idTag, nil)
+}
 
 // blockAttrs is BlockAttrs keeping only the key="value" attributes for which
 // keep, if not nil, returns true. idTag is the name of the ID attribute.

@@ -244,8 +244,6 @@ const (
 type DBConfig uint32
 
 const (
-	// DBCONFIG_MAINDBNAME         DBConfig = 1000
-	// DBCONFIG_LOOKASIDE          DBConfig = 1001
 	DBCONFIG_ENABLE_FKEY           DBConfig = 1002
 	DBCONFIG_ENABLE_TRIGGER        DBConfig = 1003
 	DBCONFIG_ENABLE_FTS3_TOKENIZER DBConfig = 1004
@@ -267,8 +265,11 @@ const (
 	DBCONFIG_ENABLE_ATTACH_CREATE  DBConfig = 1020
 	DBCONFIG_ENABLE_ATTACH_WRITE   DBConfig = 1021
 	DBCONFIG_ENABLE_COMMENTS       DBConfig = 1022
+	DBCONFIG_VDBE_TRACE            DBConfig = 1024
+	// DBCONFIG_MAINDBNAME         DBConfig = 1000
+	// DBCONFIG_LOOKASIDE          DBConfig = 1001
 	// DBCONFIG_FP_DIGITS          DBConfig = 1023
-	// DBCONFIG_MAX                DBConfig = 1023
+	// DBCONFIG_MAX                DBConfig = 1024
 )
 
 // FcntlOpcode are the available opcodes for [Conn.FileControl].
@@ -311,6 +312,7 @@ const (
 	LIMIT_PARSER_DEPTH        LimitCategory = 12
 	LIMIT_SCHEMA              LimitCategory = 13
 	LIMIT_TRIGGER_STEPS       LimitCategory = 14
+	LIMIT_CTES                LimitCategory = 15
 )
 
 // AuthorizerActionCode are the integer action codes

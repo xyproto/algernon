@@ -143,8 +143,13 @@ type writeLock struct {
 	walLast     int64
 	walLastSalt uint32
 	// signal is what the queue waits on (queuehook.Of), nil while no queue
-	// asked for the file's. Set while writeLocks is held.
-	signal atomic.Pointer[queuehook.Signal]
+	// asked for the file's. Set while writeLocks is held. poll is the
+	// poller of the file, set with it, and leaving counts the connections
+	// of conns that are closing (conn.leave). Both are guarded by
+	// writeLocks.
+	signal  atomic.Pointer[queuehook.Signal]
+	poll    *poller
+	leaving int
 	// n is what Stats reports of the file, and conns the connections of
 	// the file, whose counts Stats adds (conn.hits). conns is guarded by
 	// writeLocks.
@@ -276,6 +281,7 @@ func newWriteLock(file os.FileInfo, path string) *writeLock {
 	l := &writeLock{file: file, path: path, freed: make(chan struct{}, 1)}
 	if s := findSignal(file); s != nil {
 		l.signal.Store(s)
+		l.poll = newPoller(l, s)
 	}
 	writeLocks.all = append(writeLocks.all, l)
 	return l
@@ -329,15 +335,38 @@ func openWriteLock(path string, c *conn) (l *writeLock, err error) {
 // Stats finds them in one place or the other.
 func closeWriteLock(l *writeLock, c *conn) {
 	writeLocks.Lock()
-	defer writeLocks.Unlock()
 	if c != nil {
 		l.n.hits.Add(c.hits.Load())
 		l.n.misses.Add(c.misses.Load())
 		l.conns = slices.DeleteFunc(l.conns, func(x *conn) bool { return x == c })
+		l.leaving--
 	}
 	l.refs--
+	var p *poller
 	if l.refs == 0 {
 		writeLocks.all = slices.DeleteFunc(writeLocks.all, func(x *writeLock) bool { return x == l })
+		if p = l.poll; p != nil {
+			p.end()
+		}
+	}
+	writeLocks.Unlock()
+	if p != nil {
+		p.drop()
+	}
+}
+
+// leave counts c, a connection of l, among those that close, before SQLite
+// closes it. As the last connection of l that stays leaves, the poller of l
+// closes its own: the one SQLite closes last then checkpoints the WAL and
+// deletes it, as the last connection of a database does.
+func (l *writeLock) leave() {
+	writeLocks.Lock()
+	l.leaving++
+	p := l.poll
+	last := len(l.conns) == l.leaving
+	writeLocks.Unlock()
+	if last && p != nil {
+		p.drop()
 	}
 }
 
