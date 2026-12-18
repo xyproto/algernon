@@ -305,12 +305,15 @@ func values(sp, argc, argv uintptr, borrow bool) []driver.Value {
 // safely runs user code and turns a panic in it into an error: the panic is
 // the user's, and the C under the callback is still whole.
 func safely(f func() (driver.Value, error)) (v driver.Value, err error) {
+	returned := false
 	defer func() {
-		if e := recover(); e != nil {
-			v, err = nil, fmt.Errorf("panic in a Go function: %v", e)
+		if !returned {
+			v, err = nil, fmt.Errorf("panic in a Go function: %v", panicked(recover()))
 		}
 	}()
-	return f()
+	v, err = f()
+	returned = true
+	return v, err
 }
 
 // SQLite's fundamental types (sqlite3.h).
@@ -416,12 +419,15 @@ func resultError(sp, ctx uintptr, err error) {
 
 // compare runs a Go collation and turns a panic in it into an error.
 func compare(cmp func(a, b string) int, a, b string) (r int, err error) {
+	returned := false
 	defer func() {
-		if e := recover(); e != nil {
-			err = fmt.Errorf("%v", e)
+		if !returned {
+			err = fmt.Errorf("%v", panicked(recover()))
 		}
 	}()
-	return cmp(a, b), nil
+	r = cmp(a, b)
+	returned = true
+	return r, nil
 }
 
 // collatePanicked keeps the first panic of a collation for the error of the
@@ -440,10 +446,13 @@ func collatePanicked(sp uintptr, err error) {
 
 // errText is err.Error(), which is user code too.
 func errText(err error) (s string) {
+	returned := false
 	defer func() {
-		if e := recover(); e != nil {
-			s = fmt.Sprintf("an error whose Error method panicked: %v", e)
+		if !returned {
+			s = fmt.Sprintf("an error whose Error method panicked: %v", panicked(recover()))
 		}
 	}()
-	return err.Error()
+	s = err.Error()
+	returned = true
+	return s
 }

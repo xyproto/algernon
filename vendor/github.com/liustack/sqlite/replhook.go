@@ -13,29 +13,39 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/liustack/sqlite/internal/csqlite"
 	"github.com/liustack/sqlite/internal/replhook"
 	"github.com/liustack/sqlite/internal/vfs"
 )
 
 func init() {
+	replhook.AttachGated = attachOpen
 	vfs.CheckpointGuard = replhook.CheckpointGuard
 	vfs.OpenGuard = replhook.OpenGuard
+	vfs.LockGuard = replhook.OpenGuard
 	vfs.ExclusiveGuard = replhook.ExclusiveGuard
-	replhook.AttachOpen = attachOpen
+	replhook.AttachOpen = func(ctx context.Context, path string, committed func(frames, salt uint32, limit int64), held func() error) (func(), error) {
+		return attachOpen(ctx, path, committed, held, nil)
+	}
 	replhook.Bind = bind
 	replhook.Lock = lockFile
 	replhook.TryLock = tryLockFile
 	replhook.SetStats = setReplicaStats
 	replhook.Follow = follow
+	replhook.SchemaOf = schemaOf
+	replhook.SchemaFrom = schemaFrom
+	replhook.Stop = stopFile
+	replhook.Stopped = stoppedErr
 }
 
-// attachOpen is replhook.AttachOpen.
-func attachOpen(ctx context.Context, path string, committed func(frames, salt uint32, limit int64), held func() error) (detach func(), err error) {
+// attachOpen is replhook.AttachGated, and replhook.AttachOpen with no gate.
+func attachOpen(ctx context.Context, path string, committed func(frames, salt uint32, limit int64), held func() error, gate *replhook.Gate) (detach func(), err error) {
 	file, err := fileOf(path)
 	if err != nil {
 		return nil, err
@@ -79,6 +89,11 @@ func attachOpen(ctx context.Context, path string, committed func(frames, salt ui
 		if committed != nil {
 			l.committed.Store(&committed)
 		}
+		// With the lock held (writeLock.gate): each connection takes it as
+		// it next takes the lock, or sets itself up (setRepl). The gate of
+		// a replication before stays until then: once it ended, it refuses
+		// the writes, which no replication would take.
+		l.gate = gate
 		l.setRepl()
 	}
 	l.mu.Unlock()
@@ -111,11 +126,15 @@ func (l *writeLock) detacher() func() {
 }
 
 // unattach ends the replication of l. The connections open then set
-// themselves up as before it before their next statement.
+// themselves up as before it before their next statement: they keep the
+// WAL while the staging folder is there, looked at first, so that they
+// never run a checkpoint in between.
 func (l *writeLock) unattach() {
+	there, _ := replhook.Staging(l.path)
 	writeLocks.Lock()
 	l.mu.Lock()
 	l.attached = false
+	l.staging = there
 	l.setRepl()
 	l.mu.Unlock()
 	l.committed.Store(nil)
@@ -125,11 +144,12 @@ func (l *writeLock) unattach() {
 	writeLocks.Unlock()
 }
 
-// setRepl sets replOn and started from attached, follow and probed, and
-// moves replGen on, so that each connection sets itself up again before its
-// next statement. writeLocks and l.mu are held.
+// setRepl sets replOn, keepWAL and started from attached, follow, probed
+// and staging, and moves replGen on, so that each connection sets itself up
+// again before its next statement. writeLocks and l.mu are held.
 func (l *writeLock) setRepl() {
 	l.replOn = l.attached || l.follow || l.probed
+	l.keepWAL = l.replOn || l.staging
 	l.started.Store(l.attached || l.follow)
 	l.replGen.Add(1)
 }
@@ -179,9 +199,12 @@ func follow(ctx context.Context, path string) (unfollow func(), err error) {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
+			// As in unattach.
+			there, _ := replhook.Staging(l.path)
 			writeLocks.Lock()
 			l.mu.Lock()
 			l.follow = false
+			l.staging = there
 			l.setRepl()
 			if !l.attached {
 				l.n.replica.Store(nil)
@@ -193,21 +216,22 @@ func follow(ctx context.Context, path string) (unfollow func(), err error) {
 	}, nil
 }
 
-// probe looks whether another process holds the lock of the staging of
-// the file of l (replhook.Held), unless this process replicates it or
-// follows: the connections of the file are set up for replication while
-// one does, so that what they write stays in the WAL for it. It reads the
-// file system, and is called with no lock of the driver held: as a
-// connection of the file opens, and before a checkpoint.
+// probe looks whether the staging folder of the file of l is there and
+// another process holds its lock (replhook.Staging), unless this process
+// replicates it or follows: the connections of the file are set up for
+// replication while one does, so that what they write stays in the WAL for
+// it, and keep the WAL while the folder is there (keepWAL). It opens one
+// file, and is called with no lock of the driver held: as a connection of
+// the file opens, and before a checkpoint.
 func (l *writeLock) probe(path string) (held bool) {
 	if l.started.Load() {
 		return false
 	}
-	held = replhook.Held(path)
+	there, held := replhook.Staging(path)
 	writeLocks.Lock()
 	l.mu.Lock()
-	if !l.attached && !l.follow && l.probed != held {
-		l.probed = held
+	if !l.attached && !l.follow && (l.probed != held || l.staging != there) {
+		l.probed, l.staging = held, there
 		l.setRepl()
 	}
 	l.mu.Unlock()
@@ -255,8 +279,11 @@ func (c *conn) checkReplication() error {
 	}
 	l := c.wl
 	l.mu.Lock()
-	on, gen := l.replOn, l.replGen.Load()
+	on, gen, gate := l.keepWAL, l.replGen.Load(), l.gate
 	l.mu.Unlock()
+	if gate != c.gate {
+		c.setGate(gate)
+	}
 	if on != c.replicated {
 		if err := c.replicate(on); err != nil {
 			return err
@@ -266,11 +293,13 @@ func (c *conn) checkReplication() error {
 	return nil
 }
 
-// replicate sets c up for replication of its file, or back as before it.
-// SetGuard expires the statements of c, so that one prepared before is
-// prepared again, and refused if it is guarded. It reads and sets
-// wal_autocheckpoint as the PRAGMA does, without a statement: an
-// authorizer of the program is not asked, and no limit is met.
+// replicate sets c up to keep the WAL of its file for replication
+// (writeLock.keepWAL), or back as before it: no automatic checkpoints, the
+// PRAGMAs that would checkpoint refused, and none as it closes. SetGuard
+// expires the statements of c, so that one prepared before is prepared
+// again, and refused if it is guarded. It reads and sets wal_autocheckpoint
+// as the PRAGMA does, without a statement: an authorizer of the program is
+// not asked, and no limit is met.
 func (c *conn) replicate(on bool) error {
 	if on {
 		was, err := c.c.WALAutoCheckpoint()
@@ -282,10 +311,16 @@ func (c *conn) replicate(on bool) error {
 		if err := c.c.SetWALAutoCheckpoint(0); err != nil {
 			return err
 		}
+		if err := c.c.NoCheckpointOnClose(); err != nil {
+			return err
+		}
 		c.walWas = int64(was)
 		c.c.SetGuard(true)
 	} else {
 		c.c.SetGuard(false)
+		if err := c.c.CheckpointOnClose(); err != nil {
+			return err
+		}
 		if err := c.c.SetWALAutoCheckpoint(int(c.walWas)); err != nil {
 			return err
 		}
@@ -350,6 +385,32 @@ func bind(driverConn any) (path string, onClose func(f func() error) (remove fun
 	return c.c.Filename("main"), c.connector.onClose, nil
 }
 
+// schemaOf is replhook.SchemaOf.
+func schemaOf(driverConn any) (func(*csqlite.Conn) error, error) {
+	c, ok := driverConn.(*conn)
+	if !ok {
+		return nil, errors.New("sqlite: not a connection of this driver")
+	}
+	return c.connector.opts.setUpSchema, nil
+}
+
+// schemaFrom is replhook.SchemaFrom.
+func schemaFrom(opts []any) (func(*csqlite.Conn) error, error) {
+	own := make([]Option, len(opts))
+	for i, opt := range opts {
+		o, ok := opt.(Option)
+		if !ok {
+			return nil, fmt.Errorf("sqlite: %T is not an Option", opt)
+		}
+		own[i] = o
+	}
+	o, _, err := applyOptions(own)
+	if err != nil {
+		return nil, err
+	}
+	return o.setUpSchema, nil
+}
+
 // attachment is a file attached to a connection (ATTACH), and the reference
 // to its write lock, which replhook.AttachOpen refuses.
 type attachment struct {
@@ -411,10 +472,20 @@ func (c *conn) syncAttached() error {
 	for _, i := range add {
 		// ATTACH opened the file a moment ago.
 		file, err := fileOf(names[i])
+		if there, _ := replhook.Staging(names[i]); err == nil && there {
+			// Its WAL is kept for the next replica.Start (keepWAL), and
+			// only a connection that opens it as its main database starts
+			// it over past _wal_limit (restartWAL): writes through c
+			// would let it grow for good.
+			err = fmt.Errorf("sqlite: %s has the staging folder of a replica (%s): ATTACH cannot write to it, open it as the main database of a connection", names[i], filepath.Dir(replhook.LockFile(names[i])))
+		}
 		if err == nil {
 			writeLocks.Lock()
 			l := findWriteLock(file)
+			stop := stoppedOf(names[i], file)
 			switch {
+			case stop != nil:
+				err = fmt.Errorf("sqlite: the writes to %s stopped in this process: ATTACH cannot write to it", names[i])
 			case l != nil && (l.attached || l.follow):
 				// Also in a process that follows: writes through it would take
 				// no write lock of the file, and the attachment would keep the

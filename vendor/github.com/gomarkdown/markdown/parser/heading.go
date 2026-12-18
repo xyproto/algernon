@@ -14,8 +14,14 @@ func sanitizeHeadingID(text string) string {
 	var anchorName []rune
 	var futureDash = false
 	for _, r := range text {
+		// Combining marks are kept (as GitHub does): dropping them corrupts
+		// scripts that write vowels as marks, e.g. Hindi, Thai or Arabic.
+		// Zero-width (non-)joiners shape letters inside a word, so they are
+		// dropped (as GitHub does) instead of splitting the word with a dash.
 		switch {
-		case unicode.IsLetter(r) || unicode.IsNumber(r):
+		case r == '\u200c' || r == '\u200d':
+			// skip
+		case unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r):
 			if futureDash && len(anchorName) > 0 {
 				anchorName = append(anchorName, '-')
 			}

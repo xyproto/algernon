@@ -44,7 +44,8 @@ const actFunction = 31
 // statement SQLite prepares beneath one (triggers, views, what FTS5 and
 // R*Tree prepare). It is not asked about the driver's own read of a Go
 // virtual table (goVtabBestIndex), which plain SQLite does not make, nor
-// about the ROLLBACK of RollbackUnasked. Like sqlite3_set_authorizer, it
+// about the ROLLBACK of RollbackUnasked, nor about the read of
+// Synchronous. Like sqlite3_set_authorizer, it
 // expires every statement of the connection (Expire): those SQLite and its
 // extensions keep. It is refused while a statement of Prepare is open: Step
 // drops the error of a denial SQLite went past only for a statement prepared
@@ -80,8 +81,9 @@ func (c *Conn) Expire() error {
 	return c.err(int(int32(go_classify(c.sp, c.db, c.classifyWord()))))
 }
 
-// host_authorize asks the authorizer of the connection of sp. A panic of
-// the host here marks the connection broken and denies.
+// host_authorize asks the authorizer of the connection of sp, and allows
+// a statement of the driver's own (stack.unasked). A panic of the host
+// here marks the connection broken and denies.
 func host_authorize(sp, op, a, b, db, trigger uintptr) (ret uintptr) {
 	defer failWith(sp, &ret, authDeny)
 	v, ok := stacks.Load(stackBase(sp))
@@ -89,6 +91,9 @@ func host_authorize(sp, op, a, b, db, trigger uintptr) (ret uintptr) {
 		panic("csqlite: an authorizer ran on a stack the host did not make")
 	}
 	s := v.(*stack)
+	if s.unasked {
+		return authOK
+	}
 	var r int
 	var err error
 	if s.auth == nil {
@@ -111,12 +116,15 @@ func host_authorize(sp, op, a, b, db, trigger uintptr) (ret uintptr) {
 
 // authorize runs the program's authorizer, a panic in it made an error.
 func authorize(f Authorizer, op int, a, b, db, trigger string) (r int, err error) {
+	returned := false
 	defer func() {
-		if e := recover(); e != nil {
-			r, err = authDeny, fmt.Errorf("panic in the authorizer: %v", e)
+		if !returned {
+			r, err = authDeny, fmt.Errorf("panic in the authorizer: %v", panicked(recover()))
 		}
 	}()
-	return f(op, a, b, db, trigger)
+	r, err = f(op, a, b, db, trigger)
+	returned = true
+	return r, err
 }
 
 // RollbackUnasked runs ROLLBACK without asking the authorizer of the
@@ -211,6 +219,31 @@ func (c *Conn) PageSize() int {
 		return 0
 	}
 	return int(int32(go_page_size(c.sp, c.db)))
+}
+
+// Synchronous is the synchronous of the main database of the connection,
+// as PRAGMA synchronous reads it: 0 OFF, 1 NORMAL, 2 FULL, 3 EXTRA. The
+// read is the driver's own: the authorizer of the connection is not asked
+// about it, nor about what SQLite prepares for it, and allows.
+func (c *Conn) Synchronous() (int, error) {
+	if err := c.brokenErr(); err != nil {
+		return 0, err
+	}
+	c.st.unasked = true
+	defer func() { c.st.unasked = false }()
+	s, _, err := c.Prepare("PRAGMA main.synchronous")
+	if err != nil {
+		return 0, err
+	}
+	defer s.Finalize()
+	row, err := s.Step()
+	if err != nil {
+		return 0, err
+	}
+	if !row {
+		return 0, errors.New("csqlite: PRAGMA synchronous gave no row")
+	}
+	return int(s.ColumnInt64(0)), nil
 }
 
 // WALAutoCheckpoint is the wal_autocheckpoint of the connection, as PRAGMA

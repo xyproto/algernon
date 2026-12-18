@@ -50,13 +50,15 @@ func putInt(p uintptr, v int) { *(*int32)(at(p)) = int32(v) }
 // host_open opens a file. a is engine/host.h's struct host_open_args.
 func host_open(sp, name, flags, a uintptr) (ret uintptr) {
 	defer failWith(sp, &ret, sqliteIOErr)
-	if err := vfs.CheckOpen(fileName(name), i32(flags)); err != nil {
+	allow := allowOf(sp)
+	if err := vfs.CheckOpen(fileName(name), i32(flags), allow); err != nil {
 		openRefused(sp, err)
 		return sqliteCantOpen
 	}
 	f, out, r := vfs.OpenWith(fileName(name), i32(flags), vfs.OpenOptions{
 		ModeOf:      cstring(*(*uintptr)(at(a))),
 		ReadOnlyShm: *(*int32)(at(a + 16)) != 0,
+		Allow:       allow,
 	})
 	if r != sqliteOK {
 		return rc(r)
@@ -105,9 +107,73 @@ func host_randomness(sp, out, n uintptr) {
 	rand.Read(bytesAt(out, i32(n)))
 }
 
+// host_sleep is the xSleep of the VFS. SQLite calls it only as it tries
+// again to start a read of the WAL (walTryBeginRead): the busy handler is
+// the host's (host_busy), and the driver calls no sqlite3_sleep. The
+// connection sleeps as it set (Conn.SetSleep), or as asked.
 func host_sleep(sp, us uintptr) {
 	defer failQuiet(sp)
-	time.Sleep(time.Duration(i32(us)) * time.Microsecond)
+	d := time.Duration(i32(us)) * time.Microsecond
+	if v, ok := stacks.Load(stackBase(sp)); ok {
+		if st := v.(*stack); st.sleep != nil {
+			var reserve func() bool
+			if st.writesMain {
+				reserve = st.reserveWrite
+			}
+			st.sleep(d, reserve)
+			return
+		}
+	}
+	time.Sleep(d)
+}
+
+// SleepFunc sleeps for d, as SQLite asks between two tries to start a read
+// of the WAL, and may end the sleep early once reserve, called as often as
+// it likes, took WAL_WRITE_LOCK of the database for the connection
+// (vfs.File.ReserveWriteLock): the next try then starts the read. reserve is
+// nil when the read is not known to be one SQLite writes after: in the step
+// of a statement that writes the main database, or of BEGIN IMMEDIATE or
+// EXCLUSIVE, it is (Stmt.Step). Otherwise SQLite would not take the lock,
+// and it would keep the other writers out with nothing written. A lock
+// reserved goes, when SQLite did not take it, as the step returns. It runs
+// on the goroutine that called SQLite, inside the call.
+type SleepFunc func(d time.Duration, reserve func() bool)
+
+// reserveWrite reserves WAL_WRITE_LOCK of the database of the connection,
+// and reports whether it did. SQLite does not say which database it tries
+// to read: with another one attached, it may be that one, whose wal-index
+// another process is still setting up, and the reserve of main would keep
+// the writers of main out for a read of another file. So a connection with
+// a database attached reserves nothing, as one whose database has no
+// wal-index yet (vfs.File.ReserveWriteLock).
+func (st *stack) reserveWrite() bool {
+	f := st.reservable()
+	if f == nil || !f.ReserveWriteLock() {
+		return false
+	}
+	st.reserved = f
+	return true
+}
+
+// reservable is the database whose WAL_WRITE_LOCK reserveWrite would try
+// for, nil when it could never take it, whatever other connections hold:
+// the connection has another database attached or none, or its database
+// has no wal-index, as in a rollback journal, or holds the lock already
+// (vfs.File.CanReserveWriteLock).
+func (st *stack) reservable() *vfs.File {
+	var f *vfs.File
+	for _, h := range st.open {
+		if g := files.get(h); g.IsDatabase() {
+			if f != nil {
+				return nil
+			}
+			f = g
+		}
+	}
+	if f == nil || !f.CanReserveWriteLock() {
+		return nil
+	}
+	return f
 }
 
 // busyDelays are the times SQLite's own busy handler sleeps, in
@@ -123,7 +189,23 @@ var busyDelays = [...]time.Duration{1, 2, 5, 10, 15, 20, 25, 25, 25, 50, 50, 100
 // SQLITE_BUSY. polled says it slept less than sleep for a lock it cannot
 // know the end of, as one another process holds, and looks again soon: the
 // busy timeout then counts the time on the clock (host_busy).
-type BusyFunc func(sleep time.Duration, late bool, interrupted <-chan struct{}) (again, polled bool)
+//
+// reserve is as for a SleepFunc: it takes WAL_WRITE_LOCK of the database
+// for the connection, and reports whether it did. It is nil outside the
+// step of a statement that writes main, where it could never take the lock
+// (a rollback journal, a database attached, the lock held already:
+// reservable), and in the wait after a try that held a lock reserved and
+// still found a file locked: that lock was not what kept it out. A wait
+// with no reserve looks again as soon as it did before.
+//
+// SQLite gives up the read it started as it asks the busy handler, so with
+// the lock reserved its next try starts a read that no process can make
+// old, and writes. Without it, a try that started its read before another
+// process committed finds the lock free only once that commit made its
+// read old, and fails then too. SQLite built with
+// SQLITE_ENABLE_SETLK_TIMEOUT takes the lock before the read for the same
+// reason (btreeBeginTrans).
+type BusyFunc func(sleep time.Duration, late bool, interrupted <-chan struct{}, reserve func() bool) (again, polled bool)
 
 // host_busy is the busy handler of the connection on the stack of sp
 // (goBusy in engine/os.c): it waits and gives 1 for the lock to be tried
@@ -148,6 +230,11 @@ func host_busy(sp, ms, count uintptr) (ret uintptr) {
 		return 0
 	}
 	st := v.(*stack)
+	// SQLite waits for a lock after the read it started with a write lock
+	// a sleep or a wait reserved, and has not taken that lock: the
+	// connection holds none while it waits on another, which could be
+	// waiting for it.
+	held := st.dropReserved()
 	start := time.Now()
 	n := int(i32(count))
 	if n <= 0 {
@@ -165,7 +252,11 @@ func host_busy(sp, ms, count uintptr) (ret uintptr) {
 	polled := false
 	if st.busy != nil {
 		var again bool
-		if again, polled = st.busy(sleep, left <= timeout/2, st.interrupted); !again {
+		var reserve func() bool
+		if st.writesMain && !held && st.reservable() != nil {
+			reserve = st.reserveWrite
+		}
+		if again, polled = st.busy(sleep, left <= timeout/2, st.interrupted, reserve); !again {
 			return 0
 		}
 	} else {
@@ -261,6 +352,11 @@ func host_lock(sp, f, level uintptr) (ret uintptr) {
 	file := files.get(f)
 	held, keeps := file.Holds(), file.KeepsOut()
 	r := file.Lock(i32(level))
+	if r == sqliteCantOpen {
+		if err := file.Refused(); err != nil {
+			openRefused(sp, err)
+		}
+	}
 	// Also when it failed: a File refused EXCLUSIVE keeps PENDING.
 	noteLock(sp, held, keeps, file.Holds(), file.KeepsOut())
 	return rc(r)
@@ -366,3 +462,25 @@ func host_shm_unmap(sp, f, del uintptr) (ret uintptr) {
 }
 
 const sqliteCantOpen = 14
+
+// stepped ends the step of a statement that writes the main database: its
+// sleeps reserve no more, and a lock one of them reserved that SQLite did
+// not take goes now, when the statement failed before it wrote. It runs no
+// C.
+func (st *stack) stepped() {
+	st.writesMain = false
+	st.dropReserved()
+}
+
+// dropReserved lets go of the write lock a sleep or a busy wait reserved,
+// when SQLite did not take it, and reports whether there was one. A lock
+// SQLite took is its own, and stays.
+func (st *stack) dropReserved() bool {
+	f := st.reserved
+	if f == nil {
+		return false
+	}
+	st.reserved = nil
+	f.DropReservedWriteLock()
+	return true
+}

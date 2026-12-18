@@ -250,6 +250,7 @@ func unmapSpans(gone uintptr, ci int) {
 		next := spanAt(gone).next
 		munmap(gone, spanBytes[ci])
 		mappedSpans.Add(-int64(spanBytes[ci]))
+		mapped.Add(-int64(spanBytes[ci]))
 		gone = next
 	}
 }
@@ -289,18 +290,21 @@ func arenaOf(sp uintptr) *arena {
 }
 
 // mappedSpans is the bytes of the spans mapped now, and spanMaps the spans
-// mapped so far. mappedLarge is the bytes of the blocks mapped one by one
-// now (allocLarge), and mappedHigh the most of the two together (Memory).
+// mapped so far. mapped is the bytes of the spans and of the blocks mapped
+// one by one (allocLarge) together, and mappedHigh the most it was
+// (Memory). The total is a count of its own, changed by each mapping and
+// unmapping: a sum of two counts read after a mapping misses the total the
+// mapping made when another thread unmaps in between.
 var (
 	mappedSpans atomic.Int64
 	spanMaps    atomic.Int64
-	mappedLarge atomic.Int64
+	mapped      atomic.Int64
 	mappedHigh  atomic.Int64
 )
 
-// noteMapped raises mappedHigh to what is mapped now, after a mapping.
-func noteMapped() {
-	now := mappedSpans.Load() + mappedLarge.Load()
+// noteMapped raises mappedHigh to now, the total a mapping made, as
+// mapped.Add returned it.
+func noteMapped(now int64) {
 	for {
 		high := mappedHigh.Load()
 		if now <= high || mappedHigh.CompareAndSwap(high, now) {
@@ -313,7 +317,7 @@ func noteMapped() {
 // one by one hold now, and the most they held since the process started.
 // The blocks freed in a span count until the span is unmapped.
 func Memory() (inUse, highWater int64) {
-	inUse = mappedSpans.Load() + mappedLarge.Load()
+	inUse = mapped.Load()
 	return inUse, max(mappedHigh.Load(), inUse)
 }
 
@@ -442,7 +446,7 @@ func (a *arena) newSpan(ci uint8) uintptr {
 	}
 	mappedSpans.Add(int64(spanBytes[ci]))
 	spanMaps.Add(1)
-	noteMapped()
+	noteMapped(mapped.Add(int64(spanBytes[ci])))
 	sb := uintptr(m)
 	*spanAt(sb) = span{
 		fresh: sb + spanHeader,
@@ -482,8 +486,11 @@ func allocLarge(t uintptr) uintptr {
 	if err != nil {
 		return 0
 	}
-	mappedLarge.Add(int64(t))
-	noteMapped()
+	now := mapped.Add(int64(t))
+	if memHooks {
+		runMappedHook()
+	}
+	noteMapped(now)
 	b := uintptr(m)
 	h := (*blockHeader)(at(b))
 	h.class = 0
@@ -504,7 +511,7 @@ func release(p uintptr) {
 	if h.class == 0 {
 		size := h.size // in the mapping
 		munmap(b, uintptr(size))
-		mappedLarge.Add(-int64(size))
+		mapped.Add(-int64(size))
 		return
 	}
 	ci := h.class - 1

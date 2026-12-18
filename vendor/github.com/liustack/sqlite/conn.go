@@ -11,11 +11,13 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/liustack/sqlite/internal/csqlite"
 	"github.com/liustack/sqlite/internal/queuehook"
+	"github.com/liustack/sqlite/internal/replhook"
 	"github.com/liustack/sqlite/internal/vfs"
 )
 
@@ -45,7 +47,7 @@ type conn struct {
 	// write ends (writeLock.release).
 	wake        bool
 	busyTimeout time.Duration
-	walLimit    int64            // the WAL is started over once it is longer, in bytes: 0 for never (wallimit.go)
+	walLimit    int64            // the WAL is started over once it is longer, in bytes: 0 for never, but see walLimitOf (wallimit.go)
 	replicated  bool             // the connection is set up for replication of its file: its replicator checkpoints (replhook.go)
 	replGen     uint32           // the writeLock.replGen it was set up for
 	walWas      int64            // the wal_autocheckpoint it had before it was set up for replication
@@ -61,6 +63,9 @@ type conn struct {
 	writes      map[string]*stmt // writes of ExecContext, while the connection never changed itself (cache.go)
 	writeTick   uint64           // counts the runs of kept writes
 	writeBytes  int              // what the kept writes hold (stmt.size)
+	// schemaChecks counts the times a failed prepare looked whether the
+	// schema of the connection was old (prepare), for the tests.
+	schemaChecks int
 
 	// key is the connector's key: group commit merges only between
 	// connections of one key (writer.go).
@@ -125,6 +130,22 @@ type conn struct {
 	// of another connection took it (clock), 0 when none did.
 	tracking      bool
 	waited, taken time.Duration
+
+	// gate is the gate of the file (replica.SyncCommit, gate.go), nil for
+	// none, as the connection last set itself up for its file or took its
+	// write lock, and call what the call that runs now did while it is on.
+	// syncFull says synchronous was read FULL or more since the
+	// connection last changed.
+	gate     *replhook.Gate
+	call     gatedCall
+	syncFull bool
+	// txCtx is the context of the BeginTx of the transaction open now,
+	// which its Commit waits with on a gated file (gate.go). It is kept
+	// here, not in tx, so that a tx fits in 16 bytes.
+	txCtx context.Context
+	// bufs holds the rows of each query of c read before it returned
+	// (rows.buffer), until the rows close.
+	bufs map[*rows]*rowBuf
 }
 
 var (
@@ -203,6 +224,12 @@ func (c *conn) prepare(ctx context.Context, query string) (*csqlite.Stmt, string
 	}
 	c.waitCtx = ctx
 	s, tail, err := c.c.Prepare(query)
+	if err != nil && c.schemaMayBeOld(ctx, query, err) {
+		c.schemaChecks++
+		if c.c.SchemaWasOld() {
+			s, tail, err = c.c.Prepare(query)
+		}
+	}
 	c.waitCtx = nil
 	if err != nil {
 		err = ctxErr(ctx, err)
@@ -213,6 +240,40 @@ func (c *conn) prepare(ctx context.Context, query string) (*csqlite.Stmt, string
 		c.dropWrites()
 	}
 	return s, tail, err
+}
+
+// schemaMayBeOld says the prepare of query, which failed with err, may have
+// failed on a schema of main older than the file's, and may be prepared
+// once more after the connection read the schema again (SchemaWasOld). A
+// connection keeps the schema it last read until it steps a statement, and
+// SQLite fails some statements as it prepares them against that old schema
+// without reading it again, as "table t has 3 columns but 2 values were
+// supplied": the prepare looks at the schema again only for errors such as
+// "no such table". A connection whose writes merge into the batches of
+// others steps none of them, and keeps an old schema as long as it only
+// writes.
+//
+// Only an error of code SQLITE_ERROR of a statement that goClassify saw
+// reading or writing nothing but tables of main, outside a transaction (a
+// statement in one reads the schema of its snapshot), and for a ctx not
+// done. Never a PRAGMA: SQLite applies some as it prepares them, so the
+// text is not prepared again when it holds the word, as a PRAGMA may fail
+// before goClassify sees it (PRAGMA nosuch.user_version = 1). This runs
+// only after a prepare failed, and costs nothing otherwise.
+func (c *conn) schemaMayBeOld(ctx context.Context, query string, err error) bool {
+	var se *csqlite.Error
+	return errors.As(err, &se) && se.Code() == ERROR && c.c.PrepareFailedOnMain() &&
+		c.c.AutoCommit() && !c.c.InTx() && ctx.Err() == nil && !containsFold(query, "pragma")
+}
+
+// containsFold says s holds word in any case of ASCII letters.
+func containsFold(s, word string) bool {
+	for i := 0; i+len(word) <= len(s); i++ {
+		if strings.EqualFold(s[i:i+len(word)], word) {
+			return true
+		}
+	}
+	return false
 }
 
 func newStmt(c *conn, s *csqlite.Stmt, sql string, once bool) *stmt {
@@ -310,7 +371,16 @@ func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	if err := c.checkReplication(); err != nil {
 		return nil, c.noteErr(err)
 	}
+	if c.gate != nil {
+		c.beginCall()
+	}
 	t, err := c.beginTx(ctx, opts)
+	if c.call.on {
+		// A BEGIN commits nothing: this only says a refusal.
+		if err = c.endCall(ctx, err); err != nil {
+			t = nil
+		}
+	}
 	return t, c.noteErr(err)
 }
 
@@ -327,6 +397,7 @@ func (c *conn) beginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 		return nil, errTxOpen
 	}
 	t := &tx{c: c, readOnly: opts.ReadOnly}
+	c.txCtx = ctx
 	begin := c.begin
 	if opts.ReadOnly {
 		begin = "BEGIN"
@@ -356,7 +427,7 @@ func (c *conn) beginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	}
 	// BEGIN IMMEDIATE waits for the write lock of another process.
 	c.waitCtx = ctx
-	err := c.c.Exec(begin)
+	err := c.execTx(begin)
 	c.waitCtx = nil
 	if err == nil && c.ruled && c.c.AutoCommit() {
 		// The authorizer ignored BEGIN, which SQLite then runs as nothing.
@@ -420,9 +491,23 @@ func (t *tx) end(sql string) error {
 		}
 		return err
 	}
+	if c.call.on && sql == "COMMIT" && c.c.InWrite() {
+		if serr := c.wl.stoppedErr(); serr != nil {
+			// The writes to the file stopped while the transaction ran:
+			// it rolls back, and nothing of it committed.
+			c.call.refused = true
+			t.end("ROLLBACK")
+			return serr
+		}
+	}
+	held := c.writing
 	start := time.Now()
-	err := c.c.Exec(sql)
+	err := c.execTx(sql)
 	c.runTime = time.Since(start)
+	if c.call.on && held && sql == "COMMIT" && c.c.AutoCommit() {
+		// The write transaction ended with COMMIT: it may have committed.
+		c.call.wait = true
+	}
 	if !c.c.AutoCommit() {
 		if err == nil && sql == "COMMIT" {
 			err = errCommitIgnored
@@ -436,6 +521,23 @@ func (t *tx) end(sql string) error {
 	}
 	c.endWrite()
 	return err
+}
+
+// execTx runs sql, the BEGIN, COMMIT or ROLLBACK of a transaction of
+// database/sql. A connection that never changed itself and has no authorizer
+// runs the statement it keeps for it (execControl), as a batch runs its own,
+// and does not prepare it again on every call. Any other prepares it each
+// time, as SQLite runs it with sqlite3_exec. SQLite codes the databases of the
+// connection into a BEGIN IMMEDIATE or EXCLUSIVE as it prepares it, and one
+// kept from before an ATTACH would not lock the attached file: an ATTACH
+// changes the connection. And a BEGIN or COMMIT the authorizer ignored is
+// found after it ran (errBeginIgnored, errCommitIgnored): its answers are
+// asked for each time.
+func (c *conn) execTx(sql string) error {
+	if c.ruled || c.c.ChangedItself() {
+		return c.c.Exec(sql)
+	}
+	return c.execControl(sql)
 }
 
 // errCommitIgnored is the error of a Commit after whose COMMIT SQLite was
@@ -472,9 +574,22 @@ func (t *tx) restore() error {
 	return nil
 }
 
-func (t *tx) Commit() error { return t.c.noteErr(t.end("COMMIT")) }
+func (t *tx) Commit() error {
+	c := t.c
+	ctx := c.txCtx
+	c.txCtx = nil
+	if c.gate == nil {
+		return c.noteErr(t.end("COMMIT"))
+	}
+	c.beginCall()
+	err := t.end("COMMIT")
+	return c.noteErr(c.endCall(ctx, err))
+}
 
-func (t *tx) Rollback() error { return t.c.noteErr(t.end("ROLLBACK")) }
+func (t *tx) Rollback() error {
+	t.c.txCtx = nil
+	return t.c.noteErr(t.end("ROLLBACK"))
+}
 
 // errExecCut is the error of a statement of an Exec, after its first, that
 // its connection no longer runs (retired, or the batch it led would not roll
@@ -490,12 +605,22 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 	if err := c.checkReplication(); err != nil {
 		return nil, c.noteErr(err)
 	}
+	if c.gate != nil {
+		c.beginCall()
+	}
 	r, err := c.execAll(ctx, query, args)
+	if c.call.on {
+		if err = c.endCall(ctx, err); err != nil {
+			r = nil
+		}
+	}
 	return r, c.noteErr(err)
 }
 
 func (c *conn) execAll(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	var res result
+	// res is the result of the last statement, given as it is: a copy
+	// would escape, and cost every Exec an allocation.
+	var res *result
 	whole := query
 	for first := true; ; first = false {
 		if !first && csqlite.NoStatement(query) {
@@ -558,14 +683,18 @@ func (c *conn) execAll(ctx context.Context, query string, args []driver.NamedVal
 			}
 			return nil, err
 		}
-		res = *r
+		res = r
 		args = args[n:]
 		query = tail
 	}
 	if len(args) > 0 {
 		return nil, errors.New("sqlite: more arguments than parameters")
 	}
-	return &res, nil
+	if res == nil {
+		// The query holds no statement.
+		return &result{}, nil
+	}
+	return res, nil
 }
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -578,9 +707,20 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	}
 	st, err := c.queryStmt(ctx, query)
 	if err != nil {
+		if c.gate != nil {
+			// Not known to be a read: it committed nothing (gate.go).
+			c.beginCall()
+			err = c.endCall(ctx, err)
+		}
 		return nil, c.noteErr(err)
 	}
+	if c.gate != nil && !st.s.CannotCommit() {
+		c.beginCall()
+	}
 	r, err := st.query(ctx, args)
+	if c.call.on {
+		r, err = c.endQuery(ctx, r, err)
+	}
 	if err != nil {
 		if st.kept != "" {
 			c.dropQuery(st)

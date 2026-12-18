@@ -29,7 +29,13 @@ import (
 // the limit: the wait is paid once in that much writing, not at each commit.
 //
 // A file that is replicated is left alone here: its replicator runs the
-// checkpoints (replica/internal/capture).
+// checkpoints (replica/internal/capture). While only its staging folder is
+// there, as when a migration runs with the server stopped, the connections
+// run no other checkpoint, and this one goes with a permit of the
+// connection that runs it, which no other connection has
+// (replhook.CheckpointGuard): once a commit starts the WAL over after it,
+// the next replica.Start stages a full copy. A _wal_limit of 0 counts as
+// the default then, since nothing else would ever start the WAL over.
 
 // defaultWALLimit is the length past which the driver starts the WAL over
 // when the DSN has no _wal_limit.
@@ -55,11 +61,23 @@ func walNow(c *conn) (frames, salt uint32, ok bool) {
 	return c.c.WALNow()
 }
 
+// walLimitOf is the limit of c on the WAL of l, in bytes: its _wal_limit,
+// but the default for a _wal_limit of 0 while the staging folder keeps the
+// WAL (writeLock.staging), since no checkpoint runs then and nothing else
+// would ever start the WAL over. l.mu is held.
+func (c *conn) walLimitOf(l *writeLock) int64 {
+	if c.walLimit == 0 && l.staging {
+		return defaultWALLimit
+	}
+	return c.walLimit
+}
+
 // walOver says the WAL, of frames frames now, may be past the limit of c,
 // which holds the write lock l and has just committed: restartWAL then
 // looks closer. l.mu is held.
 func (c *conn) walOver(l *writeLock, frames int64) bool {
-	if c.walLimit <= 0 || l.replOn || c.closed || c.bad {
+	limit := c.walLimitOf(l)
+	if limit <= 0 || l.replOn || c.closed || c.bad {
 		return false
 	}
 	size := l.walPage
@@ -67,7 +85,7 @@ func (c *conn) walOver(l *writeLock, frames int64) bool {
 		// Not read yet: as with the largest page.
 		size = maxPageSize
 	}
-	if frames*(size+walFrameHeader) < c.walLimit {
+	if frames*(size+walFrameHeader) < limit {
 		// Not yet, or it started over, by this or without it.
 		l.walSkip = 0
 		return false
@@ -82,6 +100,13 @@ func (c *conn) restartWAL(l *writeLock) {
 	if l.probe(l.path) {
 		return
 	}
+	// As the probe found the staging folder.
+	l.mu.Lock()
+	bytes := c.walLimitOf(l)
+	l.mu.Unlock()
+	if bytes <= 0 {
+		return
+	}
 	// The page size changes only outside WAL mode. It is read at each try,
 	// which are few, and read as PRAGMA page_size reads it, with no
 	// statement.
@@ -92,7 +117,7 @@ func (c *conn) restartWAL(l *writeLock) {
 	l.walPage = size
 	l.n.pageSize.Store(size)
 	now, _, ok := c.c.WALNow()
-	frames, limit := int64(now), c.walLimit/(size+walFrameHeader)
+	frames, limit := int64(now), bytes/(size+walFrameHeader)
 	if !ok || frames < limit {
 		return
 	}
@@ -107,7 +132,7 @@ func (c *conn) restartWAL(l *writeLock) {
 		return
 	}
 	start := time.Now()
-	_, _, err := c.c.Checkpoint(csqlite.CheckpointRestart)
+	_, _, err := c.c.CheckpointPermitted(csqlite.CheckpointRestart)
 	l.n.checkpoints.Add(1)
 	l.n.checkpointTime.Add(int64(time.Since(start)))
 	c.c.BusyTimeout(was)

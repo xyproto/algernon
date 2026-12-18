@@ -115,6 +115,7 @@ import (
 
 	"github.com/liustack/sqlite/internal/csqlite"
 	"github.com/liustack/sqlite/internal/queuehook"
+	"github.com/liustack/sqlite/internal/replhook"
 )
 
 func init() {
@@ -154,7 +155,8 @@ type Connector struct {
 	// write puts the database in WAL mode as it opens.
 	wal bool
 	// walLimit is _wal_limit: the length in bytes past which the driver
-	// starts the WAL over, 0 for never (wallimit.go).
+	// starts the WAL over, 0 for never but while the staging folder keeps the
+	// WAL (wallimit.go).
 	walLimit int64
 	opts     options // what Register and NewConnector gave
 	// key is the same for connectors that open a file the same way: group
@@ -282,6 +284,13 @@ func (c *Connector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err := c.activate(ctx, conn); err != nil {
 		return nil, err
 	}
+	if conn.gate != nil && conn.c.TakeCommitted() {
+		// A PRAGMA of the DSN, or the init, committed: the connection goes
+		// to the program once that is in the replica (gate.go).
+		if err := conn.gate.Done(ctx, replhook.Call{Wait: true}); err != nil {
+			return nil, err
+		}
+	}
 	conn.alone = alone || c.opts.alone()
 	ok = true
 	return conn, nil
@@ -303,12 +312,19 @@ func (c *Connector) setUp(conn *conn) (alone bool, err error) {
 		}
 		cc.SetWakeTables(queueTables{conn.wl})
 		// Another process may replicate the file: the connection then
-		// writes as its replicator needs.
+		// writes as its replicator needs. Or its staging folder is there:
+		// the connection leaves the WAL for the next replica.Start.
 		conn.wl.probe(path)
 		conn.wl.mu.Lock()
-		attached, conn.replGen = conn.wl.replOn, conn.wl.replGen.Load()
+		attached, conn.replGen = conn.wl.keepWAL, conn.wl.replGen.Load()
+		gate := conn.wl.gate
 		conn.wl.mu.Unlock()
+		if gate != nil {
+			// A PRAGMA of the DSN that commits makes Connect wait (gate.go).
+			conn.setGate(gate)
+		}
 		cc.SetBusy(conn.busyWait, conn.noteLock)
+		cc.SetSleep(conn.sleepRead)
 	} else {
 		cc.SetBusy(conn.busyWait, nil)
 	}
@@ -326,24 +342,22 @@ func (c *Connector) setUp(conn *conn) (alone bool, err error) {
 	if err := cc.BusyTimeout(5000); err != nil {
 		return false, err
 	}
+	// The statements of the PRAGMAs wait for the write lock as long as SQLite
+	// would (beginWrite).
+	conn.changed()
 	for i, p := range c.pragmas {
 		var err error
 		if c.setsWAL[i] {
 			err = conn.setWAL(p)
 		} else {
-			err = conn.execPragma(p)
+			err = conn.execPragmas(p)
 		}
 		if err != nil {
 			return false, fmt.Errorf("sqlite: %s: %w", p, err)
 		}
 		// PRAGMA busy_timeout puts SQLite's own busy handler back.
-		cc.InstallBusy()
+		conn.changed()
 	}
-	// A PRAGMA of the DSN may be followed by other statements, ATTACH too.
-	if err := conn.syncAttached(); err != nil {
-		return false, err
-	}
-	conn.changed()
 	if err := c.choose(conn); err != nil {
 		return false, err
 	}
@@ -455,7 +469,7 @@ func (c *conn) setWAL(stmt string) error {
 	}
 	ms, _ := c.c.BusyTimeoutNow()
 	timeout := time.Duration(ms) * time.Millisecond
-	if err := c.wl.acquire(c.waitCtx, timeout); err != nil {
+	if err := c.wl.acquireWrite(c.waitCtx, timeout, nil); err != nil {
 		return err
 	}
 	defer c.wl.release(nil)
@@ -490,8 +504,48 @@ func (c *conn) journalMode() (mode string, err error) {
 	return mode, err
 }
 
-// execPragma runs stmt, a PRAGMA of the DSN that does not put the main
-// database in WAL mode, as the connection opens.
+// execPragmas runs p, a _pragma value of the DSN, one statement at a time,
+// as execAll runs the statements of an Exec. A PRAGMA may be followed by
+// other statements, ATTACH too: the attached files are brought in line
+// after each (syncAttached), so that an ATTACH of a replicated file fails
+// before a statement after it writes to the file. Each statement is
+// prepared only to find where it ends, once the ones before it ran: one may
+// name a schema an ATTACH before it makes. A value that sets a rollback
+// journal mode is one statement, and is not prepared here: the first read
+// of the file waits in turn with the writers (execPragma).
+func (c *conn) execPragmas(p string) error {
+	if _, ok := pragmaSetsJournalMode(strings.TrimPrefix(p, "PRAGMA ")); ok {
+		return c.execPragma(p)
+	}
+	was := c.c.ChangedItself()
+	for rest := p; ; {
+		s, tail, err := c.c.Prepare(rest)
+		c.c.SetChangedItself(was)
+		if err != nil {
+			return err
+		}
+		if s == nil {
+			return nil
+		}
+		s.Finalize()
+		if err := c.execPragma(rest[:len(rest)-len(tail)]); err != nil {
+			return err
+		}
+		if err := c.syncAttached(); err != nil {
+			return err
+		}
+		// What it set holds for the statements after it, its busy timeout
+		// too, as after a statement of an Exec that changes the connection.
+		c.changed()
+		if csqlite.NoStatement(tail) {
+			return nil
+		}
+		rest = tail
+	}
+}
+
+// execPragma runs stmt, a statement of a _pragma value of the DSN that does
+// not put the main database in WAL mode, as the connection opens.
 //
 // One that writes the file (user_version, application_id,
 // incremental_vacuum) takes the write lock of the file first, as a write
@@ -499,8 +553,11 @@ func (c *conn) journalMode() (mode string, err error) {
 // the queue this one would meet them at SQLite's lock, sleep as its busy
 // handler does and, beside writers that never pause, wait its whole
 // busy timeout. It also keeps the replicator's rule that no frame comes
-// while the lock is held. The lock is given back as a write gives it back,
-// so the replicator learns of the commit and the checkpoints are counted.
+// while the lock is held. The lock is taken and given back as for a
+// statement of an Exec (beginWrite, endWrite): a write in a transaction an
+// earlier statement of the value began finds it held already, and the
+// statement that ends the transaction gives it back, so the replicator
+// learns of the commit and the checkpoints are counted.
 //
 // SQLite says whether it writes: the statement is prepared and asked
 // (sqlite3_stmt_readonly). Preparing only looks: the connection does not
@@ -510,6 +567,7 @@ func (c *conn) execPragma(stmt string) error {
 	if c.wl == nil {
 		return c.c.Exec(stmt)
 	}
+	var writes bool
 	// SQLite compiles journal_mode with no value to the opcode that changes
 	// it, and calls the statement a write, but it only reads the mode. Of
 	// the PRAGMAs with no value, only this one is read-only in effect and
@@ -517,9 +575,8 @@ func (c *conn) execPragma(stmt string) error {
 	// and wal_checkpoint, which write or checkpoint).
 	if _, name, rest := pragmaParts(strings.TrimPrefix(stmt, "PRAGMA ")); strings.EqualFold(name, "journal_mode") &&
 		strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), ";")) == "" {
-		return c.c.Exec(stmt)
-	}
-	if _, ok := pragmaSetsJournalMode(strings.TrimPrefix(stmt, "PRAGMA ")); ok {
+		writes = false
+	} else if _, ok := pragmaSetsJournalMode(strings.TrimPrefix(stmt, "PRAGMA ")); ok {
 		// It sets a rollback journal mode. SQLite keeps only WAL mode in
 		// the file: a rollback mode is the connection's own, and to change
 		// from one to another writes nothing (it may delete a journal file
@@ -539,25 +596,16 @@ func (c *conn) execPragma(stmt string) error {
 		c.toQueue = true
 		mode, err := c.journalMode()
 		c.toQueue = false
-		if err == nil && !strings.EqualFold(mode, "wal") {
-			return c.c.Exec(stmt)
-		}
+		writes = err != nil || strings.EqualFold(mode, "wal")
 	} else {
-		writes, err := c.pragmaWrites(stmt)
-		if err != nil {
+		var err error
+		if writes, err = c.pragmaWrites(stmt); err != nil {
 			return err
 		}
-		if !writes {
-			return c.c.Exec(stmt)
-		}
 	}
-	// The driver's checkpoints, not SQLite's, as the lock is given back.
-	c.takeCheckpoints()
-	ms, _ := c.c.BusyTimeoutNow()
-	if err := c.wl.acquire(c.waitCtx, time.Duration(ms)*time.Millisecond); err != nil {
+	if err := c.beginWrite(c.waitCtx, !writes); err != nil {
 		return err
 	}
-	c.hold()
 	err := c.c.Exec(stmt)
 	c.endWrite()
 	return err

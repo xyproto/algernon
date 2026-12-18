@@ -146,9 +146,9 @@ func (c *Canvas) String() string {
 // PlotAll tries to plot each individual rune.
 // It's very inefficient and meant to be used as a robust fallback.
 func (c *Canvas) PlotAll() {
+	c.mut.RLock()
 	w := c.w
 	h := c.h
-	c.mut.Lock()
 	for y := range h {
 		for x := int(w - 1); x >= 0; x-- {
 			cr := &((*c).chars[y*w+uint(x)])
@@ -167,21 +167,27 @@ func (c *Canvas) PlotAll() {
 			}
 		}
 	}
-	c.mut.Unlock()
+	c.mut.RUnlock()
 }
 
 // Return the size of the current canvas
 func (c *Canvas) Size() (uint, uint) {
+	c.mut.RLock()
+	defer c.mut.RUnlock()
 	return c.w, c.h
 }
 
 // Width returns the canvas width
 func (c *Canvas) Width() uint {
+	c.mut.RLock()
+	defer c.mut.RUnlock()
 	return c.w
 }
 
 // Height returns the canvas height
 func (c *Canvas) Height() uint {
+	c.mut.RLock()
+	defer c.mut.RUnlock()
 	return c.h
 }
 
@@ -271,10 +277,10 @@ func (c *Canvas) DrawAndSetCursor(x, y uint) {
 // draw is the shared implementation for Draw and HideCursorAndDraw.
 // When permanentlyHideCursor is true, the cursor stays hidden after drawing.
 func (c *Canvas) draw(permanentlyHideCursor bool) {
-	c.mut.RLock()
+	c.mut.Lock()
 
 	if len((*c).chars) == 0 {
-		c.mut.RUnlock()
+		c.mut.Unlock()
 		return
 	}
 
@@ -299,7 +305,7 @@ func (c *Canvas) draw(permanentlyHideCursor bool) {
 			}
 		}
 		if skipAll {
-			c.mut.RUnlock()
+			c.mut.Unlock()
 			return
 		}
 	}
@@ -459,17 +465,11 @@ func (c *Canvas) draw(permanentlyHideCursor bool) {
 	// End synchronized update — terminal renders the buffered frame
 	sb.WriteString(endSyncUpdateSeq())
 
-	c.mut.RUnlock()
-
-	// Write the complete frame to stdout in a single call
-	writeAllToStdout([]byte(sb.String()))
-
 	// Update internal state to match what was emitted.
 	// Always treat termCursorVisible as false after drawing because the BSU block
 	// hides the cursor at the start and some terminals (e.g. Konsole) do not
 	// correctly apply cursor show/hide escapes emitted inside a BSU block.
 	// The explicit ShowCursor call below restores visibility outside BSU.
-	c.mut.Lock()
 	if permanentlyHideCursor {
 		c.cursorVisible = false
 		c.termCursorVisible = false
@@ -481,6 +481,9 @@ func (c *Canvas) draw(permanentlyHideCursor bool) {
 	}
 	copy(c.oldchars, c.chars)
 	c.mut.Unlock()
+
+	// Write the complete frame to stdout in a single call
+	writeAllToStdout([]byte(sb.String()))
 
 	// Restore cursor visibility OUTSIDE the BSU block so that all terminals
 	// (including Konsole, which doesn't reliably handle cursor escapes inside BSU)
@@ -542,7 +545,7 @@ func (c *Canvas) At(x, y uint) (rune, error) {
 	defer c.mut.RUnlock()
 	chars := (*c).chars
 	index := y*c.w + x
-	if index >= uint(len(chars)) {
+	if x >= c.w || index >= uint(len(chars)) {
 		return rune(0), errors.New("out of bounds")
 	}
 	return chars[index].r, nil
@@ -550,11 +553,12 @@ func (c *Canvas) At(x, y uint) (rune, error) {
 
 // Plot sets the rune at (x, y)
 func (c *Canvas) Plot(x, y uint, r rune) {
-	if x >= c.w || y >= c.h {
+	c.mut.Lock()
+	index, ok := c.index(x, y)
+	if !ok {
+		c.mut.Unlock()
 		return
 	}
-	index := y*c.w + x
-	c.mut.Lock()
 	chars := (*c).chars
 	clearWidePartners(chars, index, index+1)
 	chars[index].r = r
@@ -564,17 +568,26 @@ func (c *Canvas) Plot(x, y uint, r rune) {
 
 // PlotColor sets the rune and foreground color at (x, y)
 func (c *Canvas) PlotColor(x, y uint, fg AttributeColor, r rune) {
-	if x >= c.w || y >= c.h {
+	c.mut.Lock()
+	index, ok := c.index(x, y)
+	if !ok {
+		c.mut.Unlock()
 		return
 	}
-	index := y*c.w + x
-	c.mut.Lock()
 	chars := (*c).chars
 	clearWidePartners(chars, index, index+1)
 	chars[index].r = r
 	chars[index].fg = fg
 	chars[index].cw = 0
 	c.mut.Unlock()
+}
+
+func (c *Canvas) index(x, y uint) (uint, bool) {
+	if x >= c.w || y >= c.h {
+		return 0, false
+	}
+	index := y*c.w + x
+	return index, index < uint(len(c.chars))
 }
 
 // clearWidePartners blanks the half of a double-width rune that would be left
@@ -619,13 +632,14 @@ func (c *Canvas) Write(x, y uint, fg, bg AttributeColor, s string) {
 
 // WriteString will write a string to the canvas
 func (c *Canvas) WriteString(x, y uint, fg, bg AttributeColor, s string) {
-	if x >= c.w || y >= c.h {
-		return
-	}
 	bgb := bg.Background()
 	c.mut.Lock()
+	startpos, ok := c.index(x, y)
+	if !ok {
+		c.mut.Unlock()
+		return
+	}
 	chars := c.chars
-	startpos := y*c.w + x
 	// Stop at the end of the row, or the tail of the string would land on the
 	// row below instead of being cut off at the right edge
 	endpos := umin((y+1)*c.w, uint(len(chars)))
@@ -652,7 +666,7 @@ func (c *Canvas) WriteString(x, y uint, fg, bg AttributeColor, s string) {
 		chars[i] = ColorRune{fg, bgb, r, 0}
 		i++
 	}
-	if i < uint(len(chars)) && chars[i].cw == 1 && chars[i-1].cw != 2 {
+	if i > startpos && i < uint(len(chars)) && chars[i].cw == 1 && chars[i-1].cw != 2 {
 		// Blank the right half of a wide rune whose left half was overwritten
 		chars[i] = ColorRune{chars[i].fg, chars[i].bg, ' ', 0}
 	}
@@ -661,12 +675,12 @@ func (c *Canvas) WriteString(x, y uint, fg, bg AttributeColor, s string) {
 
 // WriteRune will write a colored rune to the canvas
 func (c *Canvas) WriteRune(x, y uint, fg, bg AttributeColor, r rune) {
-	if x >= c.w || y >= c.h {
-		return
-	}
-	index := y*c.w + x
 	c.mut.Lock()
 	defer c.mut.Unlock()
+	index, ok := c.index(x, y)
+	if !ok {
+		return
+	}
 	chars := (*c).chars
 	clearWidePartners(chars, index, index+1)
 	chars[index].r = r
@@ -678,18 +692,19 @@ func (c *Canvas) WriteRune(x, y uint, fg, bg AttributeColor, r rune) {
 // WriteRuneB will write a colored rune to the canvas.
 // The x and y must be within range (x < c.w and y < c.h).
 func (c *Canvas) WriteRuneB(x, y uint, fg, bgb AttributeColor, r rune) {
-	index := y*c.w + x
 	c.mut.Lock()
 	defer c.mut.Unlock()
-	clearWidePartners((*c).chars, index, index+1)
-	(*c).chars[index] = ColorRune{fg, bgb, r, 0}
+	c.WriteRuneBNoLock(x, y, fg, bgb, r)
 }
 
 // WriteRuneBNoLock will write a colored rune to the canvas.
 // The x and y must be within range (x < c.w and y < c.h).
 // The canvas mutex is not locked.
 func (c *Canvas) WriteRuneBNoLock(x, y uint, fg, bgb AttributeColor, r rune) {
-	index := y*c.w + x
+	index, ok := c.index(x, y)
+	if !ok {
+		return
+	}
 	clearWidePartners((*c).chars, index, index+1)
 	(*c).chars[index] = ColorRune{fg, bgb, r, 0}
 }
@@ -698,19 +713,20 @@ func (c *Canvas) WriteRuneBNoLock(x, y uint, fg, bgb AttributeColor, r rune) {
 // The next cell (x+1) is marked as a continuation cell and skipped during drawing.
 // The x and y must be within range (x+1 < c.w and y < c.h).
 func (c *Canvas) WriteWideRuneB(x, y uint, fg, bgb AttributeColor, r rune) {
-	base := y*c.w + x
 	c.mut.Lock()
 	defer c.mut.Unlock()
-	clearWidePartners((*c).chars, base, base+2)
-	(*c).chars[base] = ColorRune{fg, bgb, r, 2}
-	(*c).chars[base+1] = ColorRune{fg, bgb, 0, 1}
+	c.WriteWideRuneBNoLock(x, y, fg, bgb, r)
 }
 
 // WriteWideRuneBNoLock writes a double-width (CJK) rune to the canvas without locking.
 // The next cell (x+1) is marked as a continuation cell and skipped during drawing.
 // The x and y must be within range (x+1 < c.w and y < c.h).
 func (c *Canvas) WriteWideRuneBNoLock(x, y uint, fg, bgb AttributeColor, r rune) {
-	base := y*c.w + x
+	last, ok := c.index(x+1, y)
+	if !ok || x+1 == 0 {
+		return
+	}
+	base := last - 1
 	clearWidePartners((*c).chars, base, base+2)
 	(*c).chars[base] = ColorRune{fg, bgb, r, 2}
 	(*c).chars[base+1] = ColorRune{fg, bgb, 0, 1}
@@ -718,23 +734,19 @@ func (c *Canvas) WriteWideRuneBNoLock(x, y uint, fg, bgb AttributeColor, r rune)
 
 // WriteBackground sets the background color at (x, y)
 func (c *Canvas) WriteBackground(x, y uint, bg AttributeColor) {
-	if x >= c.w || y >= c.h {
-		return
-	}
-	index := y*c.w + x
 	c.mut.Lock()
 	defer c.mut.Unlock()
-	(*c).chars[index].bg = bg
+	c.WriteBackgroundNoLock(x, y, bg)
 }
 
 // WriteBackgroundAddRuneIfEmpty sets the background color at (x, y) and writes r if the cell is empty
 func (c *Canvas) WriteBackgroundAddRuneIfEmpty(x, y uint, bg AttributeColor, r rune) {
-	if x >= c.w || y >= c.h {
-		return
-	}
-	index := y*c.w + x
 	c.mut.Lock()
 	defer c.mut.Unlock()
+	index, ok := c.index(x, y)
+	if !ok {
+		return
+	}
 	(*c).chars[index].bg = bg
 	if (*c).chars[index].r == 0 {
 		(*c).chars[index].r = r
@@ -743,7 +755,10 @@ func (c *Canvas) WriteBackgroundAddRuneIfEmpty(x, y uint, bg AttributeColor, r r
 
 // WriteBackgroundNoLock sets the background color at (x, y) without locking
 func (c *Canvas) WriteBackgroundNoLock(x, y uint, bg AttributeColor) {
-	index := y*c.w + x
+	index, ok := c.index(x, y)
+	if !ok {
+		return
+	}
 	(*c).chars[index].bg = bg
 }
 
@@ -759,14 +774,15 @@ func (c *Canvas) Unlock() {
 
 // WriteRunesB fills count cells starting at (x, y) with the given colored rune
 func (c *Canvas) WriteRunesB(x, y uint, fg, bgb AttributeColor, r rune, count uint) {
-	if x >= c.w || y >= c.h {
+	c.mut.Lock()
+	startIndex, ok := c.index(x, y)
+	if !ok {
+		c.mut.Unlock()
 		return
 	}
-	startIndex := y*c.w + x
 	// Stop at the end of the row, or a count that is too large writes into the
 	// row below and runs off the end of the buffer
 	afterLastIndex := umin(startIndex+count, umin((y+1)*c.w, uint(len(c.chars))))
-	c.mut.Lock()
 	chars := (*c).chars
 	clearWidePartners(chars, startIndex, afterLastIndex)
 	for i := startIndex; i < afterLastIndex; i++ {
@@ -798,36 +814,76 @@ func (c *Canvas) Resize() {
 	}
 }
 
+func resizedChars(chars []ColorRune, oldw, oldh, w, h uint) []ColorRune {
+	nchars := newChars(w, h)
+	cols := umin(oldw, w)
+	for y := uint(0); y < umin(oldh, h); y++ {
+		copy(nchars[y*w:y*w+cols], chars[y*oldw:y*oldw+cols])
+		// A wide rune that lost its right half at the new right edge would
+		// make the row one column too wide
+		if cols > 0 && nchars[y*w+cols-1].cw == 2 {
+			nchars[y*w+cols-1].r = ' '
+			nchars[y*w+cols-1].cw = 0
+		}
+	}
+	return nchars
+}
+
 // Resized checks if the terminal was resized and returns a new Canvas if so.
 // Returns nil if the size has not changed.
 func (c *Canvas) Resized() *Canvas {
 	w, h := MustTermSize()
-	c.mut.Lock()
-	defer c.mut.Unlock()
+	c.mut.RLock()
+	defer c.mut.RUnlock()
 	if w == c.w && h == c.h {
 		return nil
 	}
 	// The terminal was resized!
-	nc := &Canvas{
+	return &Canvas{
 		w:                 w,
 		h:                 h,
-		chars:             newChars(w, h),
+		chars:             resizedChars(c.chars, c.w, c.h, w, h),
 		mut:               &sync.RWMutex{},
 		cursorVisible:     c.cursorVisible,
 		termCursorVisible: c.termCursorVisible,
 		lineWrap:          c.lineWrap,
 		runewise:          c.runewise,
 	}
-	// Copy over old characters
-	cols := umin(c.w, w)
-	for y := uint(0); y < umin(c.h, h); y++ {
-		copy(nc.chars[y*w:y*w+cols], c.chars[y*c.w:y*c.w+cols])
-		// A wide rune that lost its right half at the new right edge would
-		// make the row one column too wide
-		if cols > 0 && nc.chars[y*w+cols-1].cw == 2 {
-			nc.chars[y*w+cols-1].r = ' '
-			nc.chars[y*w+cols-1].cw = 0
-		}
+}
+
+// ResizeKeep resizes the canvas in place to the current terminal size, keeping the old content, and returns true if the size changed
+func (c *Canvas) ResizeKeep() bool {
+	w, h := MustTermSize()
+	return c.resizeKeep(w, h)
+}
+
+func (c *Canvas) resizeKeep(w, h uint) bool {
+	c.mut.Lock()
+	defer c.mut.Unlock()
+	if w == c.w && h == c.h {
+		return false
 	}
-	return nc
+	c.chars = resizedChars(c.chars, c.w, c.h, w, h)
+	c.oldchars = nil
+	c.w = w
+	c.h = h
+	return true
+}
+
+// CopyFrom replaces the content and state of this canvas with a copy of src, while keeping this canvas's mutex
+func (c *Canvas) CopyFrom(src *Canvas) {
+	if c == src {
+		return
+	}
+	cc := src.Copy()
+	c.mut.Lock()
+	defer c.mut.Unlock()
+	c.chars = cc.chars
+	c.oldchars = cc.oldchars
+	c.w = cc.w
+	c.h = cc.h
+	c.cursorVisible = cc.cursorVisible
+	c.termCursorVisible = cc.termCursorVisible
+	c.lineWrap = cc.lineWrap
+	c.runewise = cc.runewise
 }

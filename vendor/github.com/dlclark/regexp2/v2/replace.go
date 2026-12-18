@@ -28,7 +28,7 @@ func writeRunes(buf *bytes.Buffer, text []rune, start, end int) {
 	}
 }
 
-func writeUnmatched(buf *bytes.Buffer, input string, d *decodedInput, start, end int) {
+func writeInputSpan(buf *bytes.Buffer, input string, d *decodedInput, start, end int) {
 	// Equal byte/rune lengths can include invalid UTF-8, which must be re-encoded.
 	if d.ascii {
 		buf.WriteString(input[start:end])
@@ -216,10 +216,10 @@ func replaceRunnerLTR(regex *Regexp, data *syntax.ReplacerData, input string, st
 
 		local := m.runeSliceIndex()
 		if local != prevat {
-			writeUnmatched(buf, input, &d, prevat, local)
+			writeInputSpan(buf, input, &d, prevat, local)
 		}
 		prevat = local + m.RuneLength
-		replacementImpl(data, buf, m)
+		replacementImpl(data, buf, m, input, &d)
 
 		count--
 		if count == 0 {
@@ -233,7 +233,7 @@ func replaceRunnerLTR(regex *Regexp, data *syntax.ReplacerData, input string, st
 	}
 
 	if prevat < len(text) {
-		writeUnmatched(buf, input, &d, prevat, len(text))
+		writeInputSpan(buf, input, &d, prevat, len(text))
 	}
 	return buf.String(), nil
 }
@@ -282,7 +282,7 @@ func replaceRunnerRTL(regex *Regexp, data *syntax.ReplacerData, input string, st
 
 		local := m.runeSliceIndex()
 		if local+m.RuneLength != prevat {
-			// As in writeUnmatched, only ASCII permits copying original bytes.
+			// As in writeInputSpan, only ASCII permits copying original bytes.
 			if d.ascii {
 				al = append(al, input[local+m.RuneLength:prevat])
 			} else {
@@ -290,7 +290,7 @@ func replaceRunnerRTL(regex *Regexp, data *syntax.ReplacerData, input string, st
 			}
 		}
 		prevat = local
-		replacementImplRTL(data, &al, m)
+		replacementImplRTL(data, &al, m, input, &d)
 
 		count--
 		if count == 0 {
@@ -304,7 +304,7 @@ func replaceRunnerRTL(regex *Regexp, data *syntax.ReplacerData, input string, st
 	}
 
 	if prevat > 0 {
-		writeUnmatched(buf, input, &d, 0, prevat)
+		writeInputSpan(buf, input, &d, 0, prevat)
 	}
 	for i := len(al) - 1; i >= 0; i-- {
 		buf.WriteString(al[i])
@@ -314,36 +314,29 @@ func replaceRunnerRTL(regex *Regexp, data *syntax.ReplacerData, input string, st
 
 // Given a Match, emits into the StringBuilder the evaluated
 // substitution pattern.
-func replacementImpl(data *syntax.ReplacerData, buf *bytes.Buffer, m *Match) {
+func replacementImpl(data *syntax.ReplacerData, buf *bytes.Buffer, m *Match, input string, d *decodedInput) {
 	for _, r := range data.Rules {
 
 		if r >= 0 { // string lookup
 			buf.WriteString(data.Strings[r])
 		} else if r < -replaceSpecials { // group lookup
-			m.groupValueAppendToBuf(-replaceSpecials-1-r, buf)
+			m.groupValueAppendToBuf(-replaceSpecials-1-r, buf, input, d)
 		} else {
 			switch -replaceSpecials - 1 - r { // special insertion patterns
 			case replaceLeftPortion:
-				end := m.runeSliceIndex()
-				for i := 0; i < end; i++ {
-					buf.WriteRune(m.text.runes[i])
-				}
+				writeInputSpan(buf, input, d, 0, m.runeSliceIndex())
 			case replaceRightPortion:
-				for i := m.runeSliceIndex() + m.RuneLength; i < len(m.text.runes); i++ {
-					buf.WriteRune(m.text.runes[i])
-				}
+				writeInputSpan(buf, input, d, m.runeSliceIndex()+m.RuneLength, len(d.runes))
 			case replaceLastGroup:
-				m.groupValueAppendToBuf(m.GroupCount()-1, buf)
+				m.groupValueAppendToBuf(m.GroupCount()-1, buf, input, d)
 			case replaceWholeString:
-				for i := 0; i < len(m.text.runes); i++ {
-					buf.WriteRune(m.text.runes[i])
-				}
+				writeInputSpan(buf, input, d, 0, len(d.runes))
 			}
 		}
 	}
 }
 
-func replacementImplRTL(data *syntax.ReplacerData, al *[]string, m *Match) {
+func replacementImplRTL(data *syntax.ReplacerData, al *[]string, m *Match, input string, d *decodedInput) {
 	l := *al
 	buf := &bytes.Buffer{}
 
@@ -355,25 +348,18 @@ func replacementImplRTL(data *syntax.ReplacerData, al *[]string, m *Match) {
 		if r >= 0 { // string lookup
 			l = append(l, data.Strings[r])
 		} else if r < -replaceSpecials { // group lookup
-			m.groupValueAppendToBuf(-replaceSpecials-1-r, buf)
+			m.groupValueAppendToBuf(-replaceSpecials-1-r, buf, input, d)
 			l = append(l, buf.String())
 		} else {
 			switch -replaceSpecials - 1 - r { // special insertion patterns
 			case replaceLeftPortion:
-				end := m.runeSliceIndex()
-				for i := 0; i < end; i++ {
-					buf.WriteRune(m.text.runes[i])
-				}
+				writeInputSpan(buf, input, d, 0, m.runeSliceIndex())
 			case replaceRightPortion:
-				for i := m.runeSliceIndex() + m.RuneLength; i < len(m.text.runes); i++ {
-					buf.WriteRune(m.text.runes[i])
-				}
+				writeInputSpan(buf, input, d, m.runeSliceIndex()+m.RuneLength, len(d.runes))
 			case replaceLastGroup:
-				m.groupValueAppendToBuf(m.GroupCount()-1, buf)
+				m.groupValueAppendToBuf(m.GroupCount()-1, buf, input, d)
 			case replaceWholeString:
-				for i := 0; i < len(m.text.runes); i++ {
-					buf.WriteRune(m.text.runes[i])
-				}
+				writeInputSpan(buf, input, d, 0, len(d.runes))
 			}
 			l = append(l, buf.String())
 		}

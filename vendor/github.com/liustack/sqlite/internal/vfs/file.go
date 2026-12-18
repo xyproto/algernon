@@ -44,7 +44,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -67,14 +66,26 @@ type File struct {
 	dirty    int64  // a rollback journal: the first byte written since its last good sync
 	stopped  bool   // a rollback journal whose sync failed: see journal_unix.go
 	shm      *shm
+	// permit says CheckpointGuard is asked with permitted true
+	// (PermitCheckpoint).
+	permit bool
 	// ckptDone lets go of what CheckpointGuard took for the checkpoint
 	// lock this File holds, nil for none.
 	ckptDone func()
 	// exclDone lets go of what ExclusiveGuard took for the EXCLUSIVE lock
 	// this File holds, nil for none.
 	exclDone func()
+	// guarded says the File took a lock once and LockGuard let it keep it.
+	// refused is why LockGuard refused its last lock, until Refused takes it.
+	guarded bool
+	refused error
+	// allow is OpenOptions.Allow, for LockGuard.
+	allow any
 	// onWriteLock runs once the File took WAL_WRITE_LOCK (SetOnWriteLock).
 	onWriteLock func() error
+	// onRestart runs before the File asks to start the WAL over
+	// (SetOnRestart).
+	onRestart func() error
 
 	// Space for the argument of fstat, so that the calls made for every
 	// page do not allocate.
@@ -94,7 +105,7 @@ func OpenWith(name string, flags int, o OpenOptions) (f *File, outFlags int, rc 
 	// A new journal or WAL: its directory entry is synced on the first Sync.
 	isNewJrnl := isCreate && (eType == OpenSuperJournal || eType == OpenMainJournal || eType == OpenWAL)
 
-	f = &File{fd: -1, path: name, noLock: eType != OpenMainDB, roShm: o.ReadOnlyShm}
+	f = &File{fd: -1, path: name, noLock: eType != OpenMainDB, roShm: o.ReadOnlyShm, allow: o.Allow}
 
 	fileName := name
 	if name == "" {
@@ -330,7 +341,7 @@ func retry(fn func() error) error {
 // database are kept. Closing twice is harmless.
 func (f *File) Close() int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpClose, time.Now())
+		defer watchIO(f.path, OpClose, beginIO(f.path, OpClose))
 	}
 	if f.shm != nil {
 		f.ShmUnmap(false)
@@ -357,7 +368,7 @@ func (f *File) Close() int {
 // is zeroed and the result is SQLITE_IOERR_SHORT_READ.
 func (f *File) ReadAt(p []byte, off int64) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpRead, time.Now())
+		defer watchIO(f.path, OpRead, beginIO(f.path, OpRead))
 	}
 	if f.stopped || f.wal != nil && f.wal.failed.Load() || f.shm != nil && f.shm.node.stopped.Load() {
 		return IOErrRead
@@ -389,7 +400,7 @@ func (f *File) ReadAt(p []byte, off int64) int {
 // file only at its start: the header of a journal or a WAL, or page 1.
 func (f *File) WriteAt(p []byte, off int64) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpWrite, time.Now())
+		defer watchIO(f.path, OpWrite, beginIO(f.path, OpWrite))
 	}
 	if f.stopped || f.shm != nil && !f.shm.node.copies() {
 		return IOErrWrite
@@ -441,7 +452,7 @@ func (f *File) WriteAt(p []byte, off int64) int {
 // SetChunkSize was called.
 func (f *File) Truncate(size int64) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpTruncate, time.Now())
+		defer watchIO(f.path, OpTruncate, beginIO(f.path, OpTruncate))
 	}
 	if f.stopped || f.shm != nil && !f.shm.node.copies() {
 		return IOErrTruncate
@@ -504,9 +515,15 @@ func (f *File) Sync(flags int) int {
 		return IOErrFsync
 	}
 	dirty := w.dirty.Swap(clean)
+	// Without a walTrust, what other processes did cannot be told.
+	foreign := true
+	if t := w.trust; t != nil {
+		foreign = t.foreign.Swap(false)
+		t.wrote.Store(false)
+	}
 	rc := f.sync(flags)
 	if rc != OK {
-		w.fail(f.fd, dirty, false)
+		w.fail(f.fd, dirty, foreign, false)
 	}
 	return rc
 }
@@ -514,7 +531,7 @@ func (f *File) Sync(flags int) int {
 // sync is Sync without what a WAL needs.
 func (f *File) sync(flags int) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpSync, time.Now())
+		defer watchIO(f.path, OpSync, beginIO(f.path, OpSync))
 	}
 	if rc := f.faultOf(OpSync); rc != OK {
 		return rc
@@ -648,7 +665,7 @@ func (f *File) DeviceCharacteristics() int {
 // Delete deletes name, and syncs its directory when syncDir is set.
 func Delete(name string, syncDir bool) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(name, OpDelete, time.Now())
+		defer watchIO(name, OpDelete, beginIO(name, OpDelete))
 	}
 	err := retry(func() error { return unix.Unlink(name) })
 	if err == unix.ENOENT {

@@ -54,10 +54,14 @@ type poller struct {
 
 	// mu guards running, which says the timer is set or its func runs,
 	// and ended, set also with writeLocks held, once the write lock went.
+	// due is when the timer is due, read as it was set while dueFor was
+	// the Ticks of the signal: for a test (queuehook.Signal.SetTicks).
 	mu      sync.Mutex
 	running bool
 	ended   bool
 	timer   *time.Timer
+	due     time.Time
+	dueFor  *queuehook.Ticks
 
 	// connMu is held while conn is opened, read on or closed. version is
 	// what the last read on conn gave, when known says there was one.
@@ -66,8 +70,11 @@ type poller struct {
 	stmt    *csqlite.Stmt
 	version int64
 	known   bool
-	// reads counts the reads, for the tests.
+	// reads counts the reads, for the tests. watch, when a test sets it,
+	// is told of each read as it ends: when it began and ended, the number
+	// it read, its error and whether it fires the signal.
 	reads atomic.Int64
+	watch atomic.Pointer[func(from, to time.Time, v int64, err error, fire bool)]
 }
 
 // newPoller is the poller of l, whose signal is s. writeLocks is held.
@@ -92,35 +99,67 @@ func (p *poller) start() {
 	} else {
 		p.timer.Reset(pollEvery)
 	}
+	if ticks := p.s.Ticks(); ticks != nil {
+		p.setDue(ticks)
+	}
 }
 
-// tick reads, and sets the timer again while someone watches.
+// tick reads, and sets the timer again while someone watches. While a
+// test watches the ticks (queuehook.Signal.SetTicks), it tells the test of
+// itself: with none, what it does for the test is one atomic load.
 func (p *poller) tick() {
-	if !p.goOn(false) {
+	ticks := p.s.Ticks()
+	var ran time.Time
+	if ticks != nil {
+		if ticks.Before != nil {
+			ticks.Before()
+		}
+		ran = time.Now()
+	}
+	due, ok := p.goOn(false, ticks)
+	if !ok {
 		return
 	}
-	p.read()
-	p.goOn(true)
+	fired := p.read()
+	p.goOn(true, ticks)
+	if ticks != nil {
+		ticks.Done(queuehook.Tick{Due: due, Ran: ran, Fired: fired})
+	}
 }
 
 // goOn says whether the poller goes on: it did not end and someone
-// watches. Otherwise it stops. again sets the timer.
-func (p *poller) goOn(again bool) bool {
+// watches. Otherwise it stops. again sets the timer. With ticks, the Ticks
+// of the signal or nil, it also gives when the timer was due, if it was
+// set while ticks was the Ticks, and else zero.
+func (p *poller) goOn(again bool, ticks *queuehook.Ticks) (due time.Time, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ended || !p.s.Watched() {
 		p.running = false
-		return false
+		return time.Time{}, false
+	}
+	if ticks != nil && p.dueFor == ticks {
+		due = p.due
 	}
 	if again {
 		p.timer.Reset(pollEvery)
+		if ticks != nil {
+			p.setDue(ticks)
+		}
 	}
-	return true
+	return due, true
+}
+
+// setDue keeps when the timer just set is due, for ticks. The clock is
+// read after the timer was set, so that the time kept is no earlier than
+// the timer is due. mu is held.
+func (p *poller) setDue(ticks *queuehook.Ticks) {
+	p.due, p.dueFor = time.Now().Add(pollEvery), ticks
 }
 
 // read reads PRAGMA data_version, and fires the signal unless it read what
-// it read last.
-func (p *poller) read() {
+// it read last. It says whether it fired the signal.
+func (p *poller) read() (fired bool) {
 	p.connMu.Lock()
 	defer p.connMu.Unlock()
 	if p.conn == nil {
@@ -128,18 +167,20 @@ func (p *poller) read() {
 		open := len(p.l.conns) > p.l.leaving
 		writeLocks.Unlock()
 		if !open {
-			return
+			return false
 		}
 		if err := p.open(); err != nil {
 			p.s.Fire()
-			return
+			return true
 		}
 	}
 	p.reads.Add(1)
+	from := time.Now()
 	v, err := p.version1()
+	fire := true
 	switch {
 	case err == nil && p.known && v == p.version:
-		return
+		fire = false
 	case err == nil:
 		p.version, p.known = v, true
 	case errors.Is(err, errBusyRead):
@@ -147,7 +188,13 @@ func (p *poller) read() {
 		// A new connection, at the next read.
 		p.closeConn()
 	}
-	p.s.Fire()
+	if w := p.watch.Load(); w != nil {
+		(*w)(from, time.Now(), v, err, fire)
+	}
+	if fire {
+		p.s.Fire()
+	}
+	return fire
 }
 
 // errBusyRead is under the error of a read that met SQLITE_BUSY.

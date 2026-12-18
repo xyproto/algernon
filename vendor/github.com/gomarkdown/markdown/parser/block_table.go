@@ -97,7 +97,11 @@ func (p *Parser) tableRow(data []byte, columns []ast.CellAlignFlags, header bool
 			Align:    columns[col],
 			ColSpan:  colspan,
 		}
-		block.Content = data[cellStart:cellEnd]
+		content := data[cellStart:cellEnd]
+		if commonMark {
+			content = unescapeTableCellPipes(content)
+		}
+		block.Content = content
 		if cellStart == cellEnd && colspans > 0 {
 			// an empty cell that we should ignore, it exists because of colspan
 			colspans--
@@ -122,6 +126,25 @@ func (p *Parser) tableRow(data []byte, columns []ast.CellAlignFlags, header bool
 	}
 
 	// silently ignore rows with too many cells
+}
+
+// unescapeTableCellPipes turns escaped pipes (`\|`, where `|` follows an odd
+// number of backslashes) into literal `|` before inline parsing so code spans
+// and other non-escaping inline constructs in table cells receive `|`.
+func unescapeTableCellPipes(cell []byte) []byte {
+	if !bytes.Contains(cell, []byte(`\|`)) {
+		return cell
+	}
+	out := make([]byte, 0, len(cell))
+	last := 0
+	for i := 0; i < len(cell); i++ {
+		if cell[i] == '|' && isEscape(cell, i) {
+			out = append(out, cell[last:i-1]...)
+			out = append(out, '|')
+			last = i + 1
+		}
+	}
+	return append(out, cell[last:]...)
 }
 
 // tableFooter parses the (optional) table footer. A line of only pipes is not

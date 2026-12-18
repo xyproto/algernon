@@ -12,6 +12,8 @@ import (
 	"errors"
 	"math"
 	"strings"
+
+	"github.com/liustack/sqlite/internal/vfs"
 )
 
 // What the replicator (replica/internal/capture) needs of a connection.
@@ -271,15 +273,23 @@ func (c *Conn) pageCount() (int64, error) {
 // NoCheckpointOnClose makes c leave the WAL as it is when it closes as the
 // last connection of the database, where SQLite would checkpoint it and
 // delete it (SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE).
-func (c *Conn) NoCheckpointOnClose() error {
+func (c *Conn) NoCheckpointOnClose() error { return c.noCheckpointOnClose(1) }
+
+// CheckpointOnClose undoes NoCheckpointOnClose: c checkpoints the WAL and
+// deletes it when it closes as the last connection of the database, as
+// SQLite does by default.
+func (c *Conn) CheckpointOnClose() error { return c.noCheckpointOnClose(0) }
+
+// noCheckpointOnClose sets SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE to on, 1 or 0.
+func (c *Conn) noCheckpointOnClose(on uintptr) error {
 	if err := c.brokenErr(); err != nil {
 		return err
 	}
 	a := c.args()
-	// The variable arguments, as the engine takes them: an int, 1, and a
+	// The variable arguments, as the engine takes them: an int, on, and a
 	// null int*, each in a slot of 8 bytes.
 	p := a.space(16)
-	*(*uintptr)(at(p)) = 1
+	*(*uintptr)(at(p)) = on
 	*(*uintptr)(at(p + 8)) = 0
 	return c.err(int(int32(sqlite3_db_config(a.top, c.db, dbconfigNoCkptOnClose, p))))
 }
@@ -296,26 +306,79 @@ const dbconfigNoCkptOnClose = 1006
 // (vfs.File.SetOnWriteLock). The main database of c is a file, opened with
 // no VFS named: it fails for one in memory.
 func (c *Conn) OnWALWriteLock(f func() error) error {
-	if err := c.brokenErr(); err != nil {
+	file, err := c.mainFile()
+	if err != nil {
 		return err
 	}
+	file.SetOnWriteLock(f)
+	return nil
+}
+
+// OnWALRestart makes f run each time c asks for the locks that start the WAL
+// of its main database over, before it does, until OnWALRestart(nil): a
+// checkpoint RESTART or TRUNCATE of c asks for them once it copied every
+// frame of the WAL into the database, holding the write lock of the WAL, so
+// that no commit comes while f runs. It runs on the goroutine that runs the
+// C of c, inside the call of c, and may use other connections, not c. When
+// f returns an error or panics, the locks are refused and the call of c
+// fails with SQLITE_IOERR_SHMLOCK (vfs.File.SetOnRestart). The main database
+// of c is a file, opened with no VFS named: it fails for one in memory.
+func (c *Conn) OnWALRestart(f func() error) error {
+	file, err := c.mainFile()
+	if err != nil {
+		return err
+	}
+	file.SetOnRestart(f)
+	return nil
+}
+
+// ReadsDatabaseAlone says whether the read transaction of c reads the main
+// database file alone, none of its WAL: SQLite begins such a read when every
+// frame of the WAL was copied into the database, and it keeps any checkpoint
+// from copying a frame while it lasts (vfs.File.ReadsDatabaseAlone).
+func (c *Conn) ReadsDatabaseAlone() (bool, error) {
+	file, err := c.mainFile()
+	if err != nil {
+		return false, err
+	}
+	return file.ReadsDatabaseAlone(), nil
+}
+
+// CheckpointPermitted is Checkpoint with a permit on the file of the main
+// database of c while it runs (vfs.File.PermitCheckpoint), which no other
+// connection holds. The main database of c is a file, opened with no VFS
+// named: it fails for one in memory.
+func (c *Conn) CheckpointPermitted(mode int) (log, ckpt int, err error) {
+	file, err := c.mainFile()
+	if err != nil {
+		return 0, 0, err
+	}
+	file.PermitCheckpoint(true)
+	defer file.PermitCheckpoint(false)
+	return c.Checkpoint(mode)
+}
+
+// mainFile is the Go file of the main database of c.
+func (c *Conn) mainFile() (*vfs.File, error) {
+	if err := c.brokenErr(); err != nil {
+		return nil, err
+	}
 	if c.Filename("main") == "" {
-		return &Error{code: 1, msg: "the main database is not a file"}
+		return nil, &Error{code: 1, msg: "the main database is not a file"}
 	}
 	a := c.args()
 	p := a.word()
 	z := a.str("main")
 	if r := int32(sqlite3_file_control(a.top, c.db, z, fcntlFilePointer, p)); r != OK {
-		return c.errOf(int(r))
+		return nil, c.errOf(int(r))
 	}
 	file := *(*uintptr)(at(p))
 	if file == 0 {
-		return &Error{code: 1, msg: "the main database is not open"}
+		return nil, &Error{code: 1, msg: "the main database is not open"}
 	}
 	// struct GoFile of engine/os.c: the sqlite3_file, one pointer, then
 	// the handle of the Go file.
-	files.get(uintptr(*(*int64)(at(file + 8)))).SetOnWriteLock(f)
-	return nil
+	return files.get(uintptr(*(*int64)(at(file + 8)))), nil
 }
 
 // fcntlFilePointer is SQLITE_FCNTL_FILE_POINTER.

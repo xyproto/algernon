@@ -13,6 +13,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 )
 
@@ -120,12 +121,21 @@ func (c *Connector) activate(ctx context.Context, conn *conn) error {
 			// database/sql, which counts the connection as open before
 			// Connect and gives that back only on an error: the pool would
 			// lose a place for good. Connect then ends conn.
+			// fn returned only once returned is set: recover gives nil for
+			// a panic(nil) with GODEBUG=panicnil=1.
+			returned := false
 			defer func() {
-				if e := recover(); e != nil {
+				if !returned {
+					e := recover()
+					if e == nil {
+						e = new(runtime.PanicNilError)
+					}
 					err = fmt.Errorf("panic: %v", e)
 				}
 			}()
-			return o.init(ctx, InitConn{h})
+			err = o.init(ctx, InitConn{h})
+			returned = true
+			return err
 		}()
 		if err != nil {
 			return fmt.Errorf("sqlite: init: %w", err)

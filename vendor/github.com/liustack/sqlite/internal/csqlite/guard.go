@@ -7,7 +7,10 @@
 
 package csqlite
 
-import "errors"
+import (
+	"errors"
+	"runtime"
+)
 
 // A Go panic in a host callback would unwind through the frames of the C and
 // leave SQLite half way, its locks held. So a callback never lets one out
@@ -40,8 +43,24 @@ const (
 	sqliteAuth  = 23
 )
 
+// panicked gives what a callback of the program that did not return
+// panicked with, as recover gave it: for a panic(nil) that recover gives as
+// nil (GODEBUG=panicnil=1), the *runtime.PanicNilError it is by default.
+// Each wrapper of the program's code tells a panic by a flag set once the
+// code returned, never by what recover gives.
+func panicked(e any) any {
+	if e == nil {
+		return new(runtime.PanicNilError)
+	}
+	return e
+}
+
 // failWith is deferred by a callback that returns a result: it recovers a
 // panic, marks the stack of sp broken and sets the result to code.
+// The code of the program runs only inside the wrappers that tell a panic by
+// a flag (safely, run, compare, errText, authorize): what reaches failWith,
+// failQuiet and failAndGoOn is a panic of the driver or of the runtime,
+// never nil, so they may go by what recover gives.
 func failWith(sp uintptr, r *uintptr, code uintptr) {
 	if e := recover(); e != nil {
 		poison(sp, e)

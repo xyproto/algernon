@@ -458,7 +458,7 @@ func (m *Match) populateOtherGroups() {
 	}
 }
 
-func (m *Match) groupValueAppendToBuf(groupnum int, buf *bytes.Buffer) {
+func (m *Match) groupValueAppendToBuf(groupnum int, buf *bytes.Buffer, input string, d *decodedInput) {
 	c := m.matchcount[groupnum]
 	if c == 0 {
 		return
@@ -467,11 +467,11 @@ func (m *Match) groupValueAppendToBuf(groupnum int, buf *bytes.Buffer) {
 	matches := m.matches[groupnum]
 
 	index := matches[(c-1)*2]
-	last := index + matches[(c*2)-1]
-
-	for ; index < last; index++ {
-		buf.WriteRune(m.text.runes[index])
+	length := matches[(c*2)-1]
+	if length == 0 {
+		return
 	}
+	writeInputSpan(buf, input, d, index, index+length)
 }
 
 func newGroup(name string, text *matchText, caps []int, capcount int) Group {

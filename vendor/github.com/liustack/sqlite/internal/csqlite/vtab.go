@@ -176,12 +176,15 @@ const (
 
 // run runs user code and turns a panic in it into an error.
 func run(f func() error) (err error) {
+	returned := false
 	defer func() {
-		if e := recover(); e != nil {
-			err = fmt.Errorf("panic in a Go virtual table: %v", e)
+		if !returned {
+			err = fmt.Errorf("panic in a Go virtual table: %v", panicked(recover()))
 		}
 	}()
-	return f()
+	err = f()
+	returned = true
+	return err
 }
 
 // host_vtab_connect connects a table of a module (engine/host.h's struct

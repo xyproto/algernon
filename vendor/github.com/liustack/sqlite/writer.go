@@ -23,6 +23,7 @@ import (
 
 	"github.com/liustack/sqlite/internal/csqlite"
 	"github.com/liustack/sqlite/internal/queuehook"
+	"github.com/liustack/sqlite/internal/replhook"
 )
 
 // One database file has one writer inside the driver. A connection takes the
@@ -93,6 +94,16 @@ type writeLock struct {
 	// (conn.checkReplication). Both change with writeLocks and l.mu held.
 	replOn  bool
 	replGen atomic.Uint32
+	// staging says the staging folder of the file is there (its lock file,
+	// replhook.Staging), as the driver last looked: as a connection opens,
+	// before a checkpoint, and as replication ends in this process.
+	// keepWAL is replOn or staging: the connections of the file run no
+	// checkpoint, automatic or as they close, and refuse the PRAGMAs that
+	// would, so that the next replica.Start finds what a process that did
+	// not call it wrote in the WAL. Past the _wal_limit of a connection the
+	// WAL starts over all the same, unless replOn (restartWAL). Both change
+	// with writeLocks and l.mu held, with replGen.
+	staging, keepWAL bool
 	// attachRefs counts the references of attachments (ATTACH) among refs.
 	// Guarded by writeLocks.
 	attachRefs int
@@ -155,6 +166,14 @@ type writeLock struct {
 	// writeLocks.
 	n     counters
 	conns []*conn
+	// stopped is why the writes of the program to the file stopped in this
+	// process (replhook.Stop), nil while they go on. It is set with l.mu
+	// held, and read without it.
+	stopped atomic.Pointer[error]
+	// gate is the gate of the file (replhook.AttachGated), nil for none. It
+	// changes only while the write lock is held, with l.mu held too: read
+	// under l.mu, or by the holder of the lock.
+	gate *replhook.Gate
 }
 
 // batchStats counts what group commit does on one file, for the benchmarks
@@ -168,11 +187,25 @@ type batchStats struct {
 	commitTime atomic.Int64
 }
 
-// A waiter is a writer that waits for the lock: ch is closed as the lock
-// goes to it. seq is its place in line (writeLock.seq).
+// A waiter is a writer that waits for the lock: ch is closed as its wait
+// ends, by the lock going to it or by the stop of the writes to the file.
+// seq is its place in line (writeLock.seq).
 type waiter struct {
 	ch  chan struct{}
 	seq uint64
+	// end says how the wait ended, set under writeLock.mu before ch is
+	// closed and the waiter leaves the line.
+	end *waitEnd
+}
+
+// waitEnd is how the wait of a waiter ended: the lock went to it (handed),
+// or the writes to the file stopped (refused, writeLock.stop) and the lock
+// did not. A waiter whose own wait ended first, by its timeout or its
+// context, looks here under writeLock.mu: only one the lock went to may
+// give it back.
+type waitEnd struct {
+	handed  bool
+	refused error
 }
 
 // A request is one statement of the queue.
@@ -202,9 +235,10 @@ type request struct {
 	// track says its caller counts it for TrackSQL: the connection that runs
 	// it counts what SQLite did for it.
 	track bool
-	// effects says the statement called a Go function that may have side
-	// effects (one not marked Innocuous): its batch commits after it.
-	effects bool
+	// flags holds reqEffects, and what a batch on a gated file did with
+	// the statement (reqGated and after). One byte, so that a request keeps
+	// its size.
+	flags reqFlags
 	// state says which came first once the request left the queue: the
 	// driver, which starts the statement or hands the lock to the caller
 	// (reqTaken), or the caller, which leaves as its context ends (reqLeft).
@@ -212,6 +246,24 @@ type request struct {
 	// caller that came second waits for its answer.
 	state atomic.Int32
 }
+
+// The flags of a request.
+type reqFlags uint8
+
+const (
+	// reqEffects says the statement called a Go function that may have
+	// side effects (one not marked Innocuous): its batch commits after it.
+	reqEffects reqFlags = 1 << iota
+	// reqGated says the file had a gate as the batch that ran the
+	// statement began (gate.go). Then reqCommitted says the COMMIT of that
+	// batch succeeded, reqChanged that the statement changed rows its
+	// SAVEPOINT kept, and reqUnknown that the COMMIT failed of an I/O error
+	// or a full disk (replhook.Call).
+	reqGated
+	reqCommitted
+	reqChanged
+	reqUnknown
+)
 
 // The states of a request.
 const (
@@ -279,6 +331,10 @@ func dropSignal(ws weak.Pointer[queuehook.Signal]) {
 // asked for. writeLocks is held.
 func newWriteLock(file os.FileInfo, path string) *writeLock {
 	l := &writeLock{file: file, path: path, freed: make(chan struct{}, 1)}
+	if gate, err := stoppedWith(path, file); err != nil {
+		l.stop(err)
+		l.gate = gate
+	}
 	if s := findSignal(file); s != nil {
 		l.signal.Store(s)
 		l.poll = newPoller(l, s)
@@ -401,8 +457,9 @@ func (l *writeLock) acquireFor(ctx context.Context, timeout time.Duration, waite
 		return errBusy
 	}
 	ch := make(chan struct{})
+	end := new(waitEnd)
 	l.seq++
-	l.waiters = append(l.waiters, waiter{ch, l.seq})
+	l.waiters = append(l.waiters, waiter{ch, l.seq, end})
 	l.mu.Unlock()
 	l.n.lockWaits.Add(1)
 	start := time.Now()
@@ -418,7 +475,7 @@ func (l *writeLock) acquireFor(ctx context.Context, timeout time.Duration, waite
 	var err error
 	select {
 	case <-ch:
-		return nil
+		return end.refused // written before ch was closed
 	case <-t.C:
 		err = errBusy
 	case <-ctx.Done():
@@ -432,7 +489,12 @@ func (l *writeLock) acquireFor(ctx context.Context, timeout time.Duration, waite
 			return err
 		}
 	}
-	return nil // handed the lock as the wait ended
+	// Out of line already: the lock went to it as the wait ended, or the
+	// writes stopped and the lock stayed where it was.
+	if end.handed {
+		return nil
+	}
+	return end.refused
 }
 
 // release gives the lock back from c, nil for the replicator. c first runs
@@ -447,8 +509,17 @@ func (l *writeLock) release(c *conn) {
 	}
 	l.mu.Lock()
 	// An empty queue first: canMerge asks SQLite about every statement of
-	// c, which one writer alone need not pay for.
-	if c != nil && len(l.queue) > 0 && c.canMerge() {
+	// c, which one writer alone need not pay for. It runs without l.mu,
+	// which every writer that comes waits for: it reads only c, which no
+	// one else uses while c holds the lock. The queue may change meanwhile,
+	// and take finds what is there then.
+	merge := c != nil && len(l.queue) > 0
+	if merge {
+		l.mu.Unlock()
+		merge = c.canMerge()
+		l.mu.Lock()
+	}
+	if merge {
 		if batch := l.take(c, nil); len(batch) > 0 {
 			l.mu.Unlock()
 			back := c.runBatch(batch)
@@ -544,9 +615,10 @@ func (l *writeLock) handOn() {
 	for {
 		switch {
 		case len(l.waiters) > 0 && (len(l.queue) == 0 || l.waiters[0].seq < l.queue[0].seq):
-			ch := l.waiters[0].ch
+			w := l.waiters[0]
 			l.waiters = l.waiters[1:]
-			close(ch) // the lock goes to it, still held
+			w.end.handed = true
+			close(w.ch) // the lock goes to it, still held
 		case len(l.queue) > 0:
 			r := l.queue[0]
 			l.queue = l.queue[1:]
@@ -639,9 +711,14 @@ func (l *writeLock) lead(c *conn, req *request) bool {
 // queue when not.
 func (l *writeLock) submit(ctx context.Context, c *conn, s *stmt, args []driver.NamedValue) (*result, error) {
 	l.mu.Lock()
+	if err := l.stoppedErr(); err != nil {
+		l.mu.Unlock()
+		return nil, err
+	}
 	if !l.held {
 		l.held = true
 		l.mu.Unlock()
+		c.gateHeld()
 		return c.runHeld(ctx, s, args)
 	}
 	if c.busyTimeout <= 0 {
@@ -720,20 +797,43 @@ func (l *writeLock) waited(start time.Duration, req *request) time.Duration {
 // the lock back.
 func (c *conn) runHeld(ctx context.Context, s *stmt, args []driver.NamedValue) (*result, error) {
 	c.hold()
+	if err := c.heldSyncFull(); err != nil {
+		c.endWrite()
+		return nil, err
+	}
+	var changes int64
+	if c.call.on {
+		changes = c.c.TotalChanges()
+	}
 	start := time.Now()
-	r, err := s.run(ctx, args)
+	r, stepped, err := s.run(ctx, args)
 	c.runTime = time.Since(start)
 	c.endWrite()
+	if c.call.on {
+		c.noteRun(s, true, stepped, changes, true, err)
+	}
 	return r, err
 }
 
 // answered is the result of a request of c once it is done.
 func (c *conn) answered(ctx context.Context, s *stmt, req *request) (*result, error) {
 	if req.handed {
+		c.gateHeld()
+		if err := c.heldSyncFull(); err != nil {
+			c.hold()
+			c.endWrite()
+			return nil, err
+		}
 		if req.wake {
 			c.wake = true // c has the lock and runs the statement, or gives the lock back
 		}
 		if err := ctx.Err(); err != nil {
+			c.hold()
+			c.endWrite()
+			return nil, err
+		}
+		if err := c.wl.stoppedErr(); err != nil {
+			// The writes stopped as it waited: nothing runs.
 			c.hold()
 			c.endWrite()
 			return nil, err
@@ -762,6 +862,9 @@ func (c *conn) answered(ctx context.Context, s *stmt, req *request) (*result, er
 	} else {
 		c.taken = req.taken // a batch of another connection ran it, for TrackSQL
 	}
+	if req.flags&reqGated != 0 {
+		c.noteRequest(req)
+	}
 	c.c.SetLastInsertRowID(req.lastID)
 	if req.err != nil {
 		return nil, req.err
@@ -770,6 +873,10 @@ func (c *conn) answered(ctx context.Context, s *stmt, req *request) (*result, er
 	r.id = req.lastID
 	return r, nil
 }
+
+// mergeCheck is nil but in tests (canmerge_test.go), which set it to see
+// where canMerge runs.
+var mergeCheck func(c *conn)
 
 // canMerge says c may run statements of other connections of its key: it
 // runs them exactly as theirs would, since no connection of the key that
@@ -783,6 +890,9 @@ func (c *conn) answered(ctx context.Context, s *stmt, req *request) (*result, er
 // merged statement that comes as the statement ends is let go by the next
 // statement the batch starts, once no other statement of c runs.
 func (c *conn) canMerge() bool {
+	if mergeCheck != nil {
+		mergeCheck(c)
+	}
 	return !c.private() && !c.closed && !c.bad && !c.readOnlyTx && !c.c.Broken() && !c.c.Spent() && c.c.AutoCommit() && !c.c.InTx() && !c.c.Active()
 }
 
@@ -793,18 +903,46 @@ func (c *conn) canMerge() bool {
 // commits, so both would wait until the timeout. In WAL mode the writer's
 // commit leaves this connection's snapshot old, so the write would fail
 // once the wait ended.
+//
+// A read-only transaction set query_only, and SQLite then refuses a write
+// before it starts, so it does not wait for the lock. SQLite lets the
+// transaction turn query_only off again, also with a PRAGMA prepared
+// before it: the flag is read from SQLite here, as the statement is about
+// to run, and a write with it off waits for the lock as any other.
 func (c *conn) beginWrite(ctx context.Context, readOnly bool) error {
-	if c.wl == nil || c.writing || readOnly || c.readOnlyTx {
+	if c.wl == nil || c.writing || readOnly {
 		return nil
+	}
+	if c.readOnlyTx {
+		on, err := c.c.QueryOnly()
+		if err != nil {
+			return err
+		}
+		if on {
+			return nil
+		}
+	}
+	if c.call.on {
+		if err := c.refuseWrite(); err != nil {
+			return err
+		}
 	}
 	timeout := c.busyTimeout
 	if c.c.InTx() {
 		timeout = 0
 	}
-	if err := c.wl.acquireFor(ctx, timeout, &c.waited); err != nil {
+	if err := c.wl.acquireWrite(ctx, timeout, &c.waited); err != nil {
+		if c.call.on && c.refusedStop(err) {
+			c.call.refused = true
+		}
 		return err
 	}
 	c.hold()
+	c.gateHeld()
+	if err := c.heldSyncFull(); err != nil {
+		c.endWrite()
+		return err
+	}
 	return nil
 }
 
@@ -886,6 +1024,12 @@ func (c *conn) runBatch(batch []*request) (back []*request) {
 	if len(batch) == 0 {
 		return nil
 	}
+	// The gate of the file, which c holds the lock of (gate.go).
+	if c.wl.gate != nil {
+		for _, r := range batch {
+			r.flags |= reqGated
+		}
+	}
 	changes := c.c.TotalChanges()
 	if err := c.execCached("BEGIN IMMEDIATE"); err != nil {
 		answer(batch, err)
@@ -914,7 +1058,7 @@ func (c *conn) runBatch(batch []*request) (back []*request) {
 			return append(back, batch[i+1:]...)
 		}
 		ran = append(ran, r)
-		if r.effects {
+		if r.flags&reqEffects != 0 {
 			// Its Go functions did something outside the database: commit
 			// now, so that no later statement can roll it back. The rest
 			// wait for the next batch.
@@ -924,8 +1068,17 @@ func (c *conn) runBatch(batch []*request) (back []*request) {
 	}
 	start := time.Now()
 	if err := c.execCached("COMMIT"); err != nil {
+		if ioClass(err) {
+			// It may have reached the WAL (replhook.Call.Unknown).
+			for _, r := range ran {
+				r.flags |= reqUnknown
+			}
+		}
 		answer(ran, c.abandon(err))
 		return back
+	}
+	for _, r := range ran {
+		r.flags |= reqCommitted
 	}
 	commit := time.Since(start)
 	c.wl.stats.commits.Add(1)
@@ -961,8 +1114,8 @@ type outcome int
 
 const (
 	// skipped: the statement never stepped, and the transaction is still
-	// open. Its context ended, or its prepare or its bind failed: r.err
-	// says which. It is answered alone.
+	// open. Its context ended, its bind failed, or its prepare ran out of
+	// memory or failed an I/O: r.err says which. It is answered alone.
 	skipped outcome = iota
 	// notHere: c does not run it as the caller's connection would. It did
 	// nothing, and goes back to the queue.
@@ -979,7 +1132,7 @@ const (
 // ended it also gives what ended it, as SQLite said it: an interrupt is not
 // the error of the context of the others.
 func (c *conn) runOne(r *request) (outcome, error) {
-	r.effects = false
+	r.flags &^= reqEffects
 	if r.err = r.ctx.Err(); r.err != nil {
 		return skipped, nil
 	}
@@ -1005,7 +1158,21 @@ func (c *conn) runOne(r *request) (outcome, error) {
 			r.err = c.abandon(err)
 			return ended, r.err
 		}
-		return skipped, nil
+		if c.c.Spent() {
+			// SQLite ran out of memory or failed an I/O on c as it
+			// prepared it: that is the error of the request.
+			return skipped, nil
+		}
+		// Its caller prepared it, so c does not prepare it as the caller's
+		// connection does. A connection keeps the schema it last read
+		// until it steps a statement, and c may have stepped none since
+		// another connection changed the schema: SQLite then fails some
+		// statements as it prepares them against the old schema (an
+		// INSERT with a count of values that fits the old table and not
+		// the new), without reading it again. Run on its caller's
+		// connection, it gets what it would get alone.
+		r.err = nil
+		return notHere, nil
 	}
 	sort := func() (outcome, error) {
 		err := s.s.Sort()
@@ -1066,12 +1233,22 @@ func (c *conn) runOne(r *request) (outcome, error) {
 	if r.track {
 		t = s.arm() // SQLite counts for its caller from here
 	}
+	var changes int64
+	gated := r.flags&reqGated != 0
+	if gated {
+		changes = c.c.TotalChanges()
+	}
 	c.c.SetMerging(true)
 	res, stepped, err := s.step(r.ctx)
+	if gated {
+		changes = c.c.TotalChanges() - changes
+	}
 	if t != nil {
 		s.countWork(t) // under the text of its caller, on this connection
 	}
-	r.effects = c.c.RanEffects()
+	if c.c.RanEffects() {
+		r.flags |= reqEffects
+	}
 	if c.c.SetMerging(false) {
 		// SQLite prepared the statement again and it is no longer
 		// mergeable: its prepare failed, so it did nothing, also when the
@@ -1164,6 +1341,9 @@ func (c *conn) runOne(r *request) (outcome, error) {
 	if e := c.execCached("RELEASE merge"); e != nil {
 		r.err = c.abandon(e)
 		return ended, r.err
+	}
+	if !undo && changes > 0 {
+		r.flags |= reqChanged
 	}
 	r.err = ctxErr(r.ctx, err)
 	if err == nil {
@@ -1263,6 +1443,12 @@ func (c *conn) execCached(sql string) error {
 			return err
 		}
 	}
+	return c.execControl(sql)
+}
+
+// execControl runs sql, a statement with no parameters, with the statement c
+// keeps for it in c.control, prepared the first time.
+func (c *conn) execControl(sql string) error {
 	s := c.control[sql]
 	if s == nil {
 		p, tail, err := c.c.Prepare(sql)

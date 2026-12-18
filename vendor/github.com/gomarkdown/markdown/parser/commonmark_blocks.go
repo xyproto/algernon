@@ -840,7 +840,12 @@ func (p *Parser) commonMarkQuote(data []byte) int {
 				line = commonMarkExpandTabs(line, column, state.paragraph, state.items, state.literal())
 			}
 			state.feed(line)
-		} else if !state.paragraph || commonMarkBlank(line) || commonMarkInterrupts(line) {
+		} else if _, isItem := commonMarkListPrefix(line); !state.paragraph || commonMarkBlank(line) || isItem && !lazy || commonMarkInterrupts(line) {
+			// Without its marker the line closes the quote, so a list
+			// marker on it starts a list instead of interrupting the
+			// paragraph: an empty item or one numbered other than 1 is not
+			// lazy text either. A line an enclosing container already took
+			// as lazy stays lazy.
 			break
 		} else {
 			lazy = true

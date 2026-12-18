@@ -61,28 +61,44 @@ func faultOn(path string, op Op) int {
 	return OK
 }
 
-// ioWatch is the function SetIOWatch set, nil when none is.
-var ioWatch atomic.Pointer[func(path string, op Op, start time.Time, took time.Duration)]
+// ioWatch is what SetIOWatch set, nil when nothing is.
+var ioWatch atomic.Pointer[watchers]
+
+type watchers struct {
+	ended func(path string, op Op, start time.Time, took time.Duration)
+	began func(path string, op Op, start time.Time)
+}
 
 // SetIOWatch has every read, write, sync and truncate of a file, and each
-// close, delete and detach from a wal-index, told to f once it returns:
+// close, delete and detach from a wal-index, told to ended once it returns:
 // the name the file was opened with, the operation, when it began and how
 // long it took, the function SetFault set included, and for a write or
-// truncate of a WAL the wait for a sync of it. It is for
-// tests that must tell a commit the disk held from one the code held. nil
-// turns it off.
-func SetIOWatch(f func(path string, op Op, start time.Time, took time.Duration)) {
-	if f == nil {
+// truncate of a WAL the wait for a sync of it. began, when not nil, is told
+// of each as it begins, with the start ended gets: a call the disk holds is
+// known before it returns. It is for tests that must tell a commit the disk
+// held from one the code held. A nil ended turns both off.
+func SetIOWatch(ended func(path string, op Op, start time.Time, took time.Duration), began func(path string, op Op, start time.Time)) {
+	if ended == nil {
 		ioWatch.Store(nil)
 		return
 	}
-	ioWatch.Store(&f)
+	ioWatch.Store(&watchers{ended, began})
 }
 
-// watchIO tells SetIOWatch's function of op on path, begun at start.
+// beginIO tells SetIOWatch's began of op on path, and gives the start
+// watchIO takes. Called as the argument of the deferred watchIO.
+func beginIO(path string, op Op) time.Time {
+	start := time.Now()
+	if p := ioWatch.Load(); p != nil && p.began != nil {
+		p.began(path, op, start)
+	}
+	return start
+}
+
+// watchIO tells SetIOWatch's ended of op on path, begun at start.
 // Called with defer as the operation begins.
 func watchIO(path string, op Op, start time.Time) {
 	if p := ioWatch.Load(); p != nil {
-		(*p)(path, op, start, time.Since(start))
+		p.ended(path, op, start, time.Since(start))
 	}
 }

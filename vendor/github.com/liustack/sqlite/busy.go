@@ -52,6 +52,18 @@ const pollOther = time.Millisecond
 // timeout counts the time on the clock, the tries between the sleeps too
 // (host_busy): it gives up when the timeout has passed, not later and not
 // sooner.
+// In the step of a statement that writes main, the connection tries for
+// WAL_WRITE_LOCK instead, at once and then each millisecond for as long as
+// SQLite's handler would sleep, as sleepRead does, and SQLite tries again
+// at once when it has it (csqlite.BusyFunc, pollReserve). A try of SQLite
+// starts a read and then asks for the lock: when the read began before the
+// other process committed, the lock comes free only as that commit makes
+// the read old, and the try fails. On macOS a read of a file waits while
+// another process writes it, so each try that read page 1 from the WAL
+// while a commit of the other process was written ended with that commit
+// and failed: a write of 2000 rows waited half a second beside a process
+// that committed with no pause. The lock is mostly free just as such a try
+// fails, so the try for it at once gets in.
 // When the other process runs this driver, its writers that this process
 // keeps out do the same. A writer that gets in while the other process
 // checkpoints leaves frames the checkpoint did not copy, and that process
@@ -66,7 +78,7 @@ const pollOther = time.Millisecond
 //
 // The third is the context of the call, when it is done: the connection
 // gives up and gets SQLITE_BUSY, which ctxErr makes the error of the context.
-func (c *conn) busyWait(sleep time.Duration, late bool, interrupted <-chan struct{}) (again, polled bool) {
+func (c *conn) busyWait(sleep time.Duration, late bool, interrupted <-chan struct{}, reserve func() bool) (again, polled bool) {
 	var done, freed <-chan struct{}
 	if c.waitCtx != nil {
 		done = c.waitCtx.Done()
@@ -104,8 +116,11 @@ func (c *conn) busyWait(sleep time.Duration, late bool, interrupted <-chan struc
 	if freed == nil && (c.writing || c.leading) {
 		// Another process holds the lock.
 		polled = true
-		sleep = min(sleep, pollOther)
 		c.wl.otherWrote.Store(true)
+		if reserve != nil {
+			return pollReserve(sleep, reserve, interrupted, done), polled
+		}
+		sleep = min(sleep, pollOther)
 	}
 	t := time.NewTimer(sleep)
 	defer t.Stop()
@@ -211,4 +226,66 @@ func (l *writeLock) gapWait(sleep time.Duration, late bool, interrupted, done <-
 		l.mu.Unlock()
 	}
 	return true, ok
+}
+
+// sleepRead is how the connection sleeps between two tries of SQLite to
+// start a read of the WAL (csqlite.SleepFunc). SQLite reads the header of
+// the WAL index, takes a read slot and reads the header again, and tries
+// again when another process committed in between, sleeping longer each
+// time after a few tries: 39 us times the square of the tries past 9, up to
+// a third of a second, and the busy handler is not asked. Beside a process
+// that commits more often than a try takes, as one that writes with no
+// pause does, a try mostly fails, and the read starts only once a sleep
+// happens to end in a pause of that process, such as its checkpoint: a
+// writer waited a second while the other process checkpointed six times.
+//
+// A connection that holds the write lock of its process, in the step of a
+// statement that writes the main database (reserve is not nil then), will
+// write once the read has started, and the write waits for WAL_WRITE_LOCK,
+// which no process commits without. So while SQLite sleeps it tries for
+// that lock each millisecond (pollOther), as busyWait does, and stops
+// sleeping once it has it: no process can commit then, the next try starts
+// the read, and SQLite gets the lock as it asks for it
+// (vfs.File.ReserveWriteLock). A lock SQLite did not take goes as the step
+// returns (csqlite.SleepFunc). Any other sleep is as SQLite asks.
+func (c *conn) sleepRead(d time.Duration, reserve func() bool) {
+	if reserve == nil || !c.writing && !c.leading {
+		time.Sleep(d)
+		return
+	}
+	// Another process committed: see busyWait.
+	c.wl.otherWrote.Store(true)
+	end := time.Now().Add(d)
+	for !reserve() {
+		left := time.Until(end)
+		if left <= 0 {
+			return
+		}
+		time.Sleep(min(left, pollOther))
+	}
+}
+
+// pollReserve tries reserve now and then each pollOther, for up to sleep,
+// and returns once it took the lock or sleep has passed, true for SQLite to
+// try again, or false once done is closed. A token on interrupted ends it
+// too: SQLite says whether the interrupt is of this statement.
+func pollReserve(sleep time.Duration, reserve func() bool, interrupted, done <-chan struct{}) bool {
+	end := time.Now().Add(sleep)
+	for !reserve() {
+		left := time.Until(end)
+		if left <= 0 {
+			return true
+		}
+		t := time.NewTimer(min(left, pollOther))
+		select {
+		case <-t.C:
+		case <-interrupted:
+			t.Stop()
+			return true
+		case <-done:
+			t.Stop()
+			return false
+		}
+	}
+	return true
 }

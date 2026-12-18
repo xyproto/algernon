@@ -53,7 +53,43 @@ type Signal struct {
 	// driver runs as the first of them starts (SetLook).
 	watchers atomic.Int32
 	look     atomic.Pointer[func()]
+	// ticks is told of each look of the driver, for a test (SetTicks).
+	ticks atomic.Pointer[Ticks]
 }
+
+// A Tick is one look of the driver for the commits Watch speaks of, run by
+// a timer due each 100ms.
+type Tick struct {
+	// Due is when the timer of the look was due, as read just after it was
+	// set: no earlier than it was due. It is zero when the timer was set
+	// before the Ticks were.
+	Due time.Time
+	// Ran is when the look began, once Before returned.
+	Ran time.Time
+	// Fired says the look fired the Signal.
+	Fired bool
+}
+
+// Ticks is told of the looks of the driver on the file of a Signal, for a
+// test that bounds how long a commit of another process takes to fire it:
+// the timer of a look can run late while the process runs (a timer waits
+// for its P, golang/go#45632), and the test then knows by how much.
+type Ticks struct {
+	// Before, when not nil, runs as a look begins, before Ran is read: a
+	// test makes a look late with it.
+	Before func()
+	// Done is told of each look that ran, as it ends, in the order they
+	// ran. A look that finds no one watching is not told of.
+	Done func(Tick)
+}
+
+// SetTicks has the driver tell t of each look it runs, from its next
+// look on, nil for none. A Ticks is set once: each call gives a new one.
+func (s *Signal) SetTicks(t *Ticks) { s.ticks.Store(t) }
+
+// Ticks is what SetTicks set, nil for none. The driver loads it once for
+// each look, and does nothing more for the test while it is nil.
+func (s *Signal) Ticks() *Ticks { return s.ticks.Load() }
 
 // Queues holds the queues opened through one connector of the driver, one
 // sql.DB, all on its main database file. sqlite.Stats lists them while that

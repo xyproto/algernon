@@ -586,6 +586,7 @@ func go_create_window(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr
 func go_init(a0 uintptr) uintptr
 func go_page_count(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func go_page_size(a0 uintptr, a1 uintptr) uintptr
+func go_pragma_tables(a0 uintptr, a1 uintptr) uintptr
 func go_query_only(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func go_read_page(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr) uintptr
 func go_reset_schema(a0 uintptr, a1 uintptr)

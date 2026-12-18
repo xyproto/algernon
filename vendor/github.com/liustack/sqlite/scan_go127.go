@@ -30,6 +30,14 @@ func (r *rows) ScanColumn(ctx driver.ScanContext, i int, dest any) error {
 	if r.close {
 		return errRowsClosed
 	}
+	if r.buffered {
+		// Read before the query returned (buffer).
+		v, err := r.value(i)
+		if err != nil {
+			return err
+		}
+		return sql.ConvertAssign(ctx, dest, v)
+	}
 	s := r.s.s
 	if !r.isTime(i) {
 		switch s.ColumnType(i) {

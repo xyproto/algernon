@@ -18,9 +18,19 @@ check: vendor-check
 	test -z "$$(git ls-files --cached --others --exclude-standard '*.go' | xargs gofmt -l -s)"
 	go vet -asmdecl=false ./...
 	scripts/docs-list.sh --check >/dev/null
-	FUZZDATA=$(FUZZDATA) SLT=$(SLT) go test -count=1 ./...
-	SQLITE_TEST_TRACKSQL=1 go test -count=1 .
-	FUZZDATA= SLT= go test -race -count=1 . ./internal/vfs ./internal/csqlite ./replica/...
+	# The root package runs its tests one after the other, and under -race it
+	# took 531s on a GCP machine, near the 10 minutes go test gives a package
+	# unless told. 20 minutes, as in CI.
+	FUZZDATA=$(FUZZDATA) SLT=$(SLT) go test -count=1 -timeout 20m ./...
+	SQLITE_TEST_TRACKSQL=1 go test -count=1 -timeout 20m .
+	# The tests that need the hooks of the tag sqlite_testhooks, which
+	# other builds leave out, named TestHook (docs/testing.md).
+	go test -tags sqlite_testhooks -count=1 -run '^TestHook' . ./internal/vfs ./internal/csqlite
+	# Under -race the root package runs alone, then the others: in one go
+	# test with replica, the two shared the cores and the disk of a GCP
+	# machine and went past the 20 minutes.
+	FUZZDATA= SLT= go test -race -count=1 -timeout 20m .
+	FUZZDATA= SLT= go test -race -count=1 -timeout 20m ./internal/vfs ./internal/csqlite ./replica/...
 	cd bench && go vet -tags liustack ./... && go vet -tags turso ./... && go run ./cmd/benchrun docs -check && go test -count=1 ./positions
 
 # The C of engine/ as Go assembly, on a machine with LLVM 22.1.8: make gen,

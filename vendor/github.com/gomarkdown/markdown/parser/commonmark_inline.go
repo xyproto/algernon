@@ -354,7 +354,9 @@ func (p *Parser) commonMarkInline(parent ast.Node, data []byte) {
 			}
 			if data[end] == '\n' {
 				node := ast.Node(newTextNode([]byte{'\n'}))
-				if end-i >= 2 && c == ' ' && bytes.IndexByte(data[i:end], '\t') < 0 {
+				// Two spaces before the line ending make a hard break,
+				// whatever whitespace comes before them, as in "a\t  \n".
+				if end-i >= 2 && data[end-1] == ' ' && data[end-2] == ' ' {
 					node = &ast.Hardbreak{}
 				}
 				appendNode(node)

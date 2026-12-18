@@ -39,14 +39,26 @@ type File struct {
 	roShm    bool   // readonly_shm=1
 	chunk    int64  // SQLITE_FCNTL_CHUNK_SIZE
 	shm      *shm
+	// permit says CheckpointGuard is asked with permitted true
+	// (PermitCheckpoint).
+	permit bool
 	// ckptDone lets go of what CheckpointGuard took for the checkpoint
 	// lock this File holds, nil for none.
 	ckptDone func()
 	// exclDone lets go of what ExclusiveGuard took for the EXCLUSIVE lock
 	// this File holds, nil for none.
 	exclDone func()
+	// guarded says the File took a lock once and LockGuard let it keep it.
+	// refused is why LockGuard refused its last lock, until Refused takes it.
+	guarded bool
+	refused error
+	// allow is OpenOptions.Allow, for LockGuard.
+	allow any
 	// onWriteLock runs once the File took WAL_WRITE_LOCK (SetOnWriteLock).
 	onWriteLock func() error
+	// onRestart runs before the File asks to start the WAL over
+	// (SetOnRestart).
+	onRestart func() error
 
 	// Space for the arguments of the calls made for every page and every
 	// lock, so that they do not allocate.
@@ -135,6 +147,7 @@ func OpenWith(name string, flags int, o OpenOptions) (f *File, outFlags int, rc 
 		noLock:   eType != OpenMainDB,
 		readOnly: flags&OpenReadOnly != 0,
 		roShm:    o.ReadOnlyShm,
+		allow:    o.Allow,
 	}
 	return f, flags, OK
 }
@@ -194,7 +207,7 @@ func retryIO(cnt *int, err error) bool {
 // a closed handle only when it gets to it. Closing twice is harmless.
 func (f *File) Close() int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpClose, time.Now())
+		defer watchIO(f.path, OpClose, beginIO(f.path, OpClose))
 	}
 	if f.shm != nil {
 		f.ShmUnmap(false)
@@ -228,7 +241,7 @@ func (f *File) at(off int64) *windows.Overlapped {
 // is zeroed and the result is SQLITE_IOERR_SHORT_READ.
 func (f *File) ReadAt(p []byte, off int64) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpRead, time.Now())
+		defer watchIO(f.path, OpRead, beginIO(f.path, OpRead))
 	}
 	got, cnt := 0, 0
 	for got < len(p) {
@@ -254,7 +267,7 @@ func (f *File) ReadAt(p []byte, off int64) int {
 // WriteAt writes p at off. A full disk is SQLITE_FULL.
 func (f *File) WriteAt(p []byte, off int64) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpWrite, time.Now())
+		defer watchIO(f.path, OpWrite, beginIO(f.path, OpWrite))
 	}
 	if rc := f.faultOf(OpWrite); rc != OK {
 		return rc
@@ -286,7 +299,7 @@ func (f *File) WriteAt(p []byte, off int64) int {
 // SetChunkSize was called.
 func (f *File) Truncate(size int64) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpTruncate, time.Now())
+		defer watchIO(f.path, OpTruncate, beginIO(f.path, OpTruncate))
 	}
 	if rc := f.faultOf(OpTruncate); rc != OK {
 		return rc
@@ -311,7 +324,7 @@ func (f *File) Truncate(size int64) int {
 // directory to sync.
 func (f *File) Sync(flags int) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(f.path, OpSync, time.Now())
+		defer watchIO(f.path, OpSync, beginIO(f.path, OpSync))
 	}
 	if rc := f.faultOf(OpSync); rc != OK {
 		return rc
@@ -541,7 +554,7 @@ func (f *File) LockState() int {
 // directory to sync.
 func Delete(name string, syncDir bool) int {
 	if ioWatch.Load() != nil {
-		defer watchIO(name, OpDelete, time.Now())
+		defer watchIO(name, OpDelete, beginIO(name, OpDelete))
 	}
 	rc := deleteFile(name)
 	if rc == OK {

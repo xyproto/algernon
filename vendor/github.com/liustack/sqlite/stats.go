@@ -230,13 +230,14 @@ func (e textError) MarshalText() ([]byte, error) { return []byte(e.err.Error()),
 // ReplicaStats is how replication of a file stands, as Status of package
 // replica says.
 type ReplicaStats struct {
-	// Phase is what replication does now: "starting", "waiting-lease",
-	// "replicating", "following", "stopped" or "closed".
+	// Phase is what replication does now: "starting", "replicating",
+	// "following", "stopped" or "closed".
 	Phase string
 	// Replicator is the process of this machine that uploads the file, 0
 	// when none does now.
 	Replicator int
-	// LatestTXID is the newest state in the replica.
+	// LatestTXID is the end of the last version of the head this machine
+	// wrote and confirmed: the newest state in the replica.
 	LatestTXID uint64
 	// LatestTime is when it was staged, by the clock of the machine that
 	// staged it.
@@ -249,13 +250,17 @@ type ReplicaStats struct {
 	// Error is what keeps the replica behind (Status.Err), "" when nothing
 	// does.
 	Error string
-	// LeaseHolder is the holder of the lease of the replica, host:pid,
-	// LeaseRenewedTime how long ago this machine last saw it renewed, and
-	// LeaseRefusing says writes are refused for the lease. Zero without a
-	// lease.
-	LeaseHolder      string
-	LeaseRenewedTime time.Duration
-	LeaseRefusing    bool
+	// Replica is the ID of the replica, Epoch the epoch this process writes
+	// it in, Lineage the ID of the staging folder of this machine, and
+	// HeadVersion the version of the head confirmed last. Zero in a
+	// process that follows.
+	Replica     string
+	Epoch       uint64
+	Lineage     string
+	HeadVersion uint64
+	// Fork, once another machine took the replica over, is where the
+	// history of this machine leaves it, such as "TXID 1200", "" before.
+	Fork string
 	// Restores counts the restores of the replica into the file since
 	// replica.Start, the last at LastRestore. A counter.
 	Restores    int64
@@ -390,8 +395,8 @@ func (l *writeLock) report(hits, misses int64, queues []*queuehook.Queues) FileS
 	if g := n.replica.Load(); g != nil {
 		s := (*g)()
 		f.Replica = &ReplicaStats{Phase: s.Phase, Replicator: s.Replicator, LatestTXID: s.LatestTXID, LatestTime: s.LatestTime,
-			LagTime: s.Lag, PendingBytes: s.Pending, Error: s.Err, LeaseHolder: s.LeaseHolder, LeaseRenewedTime: s.LeaseRenewed,
-			LeaseRefusing: s.LeaseRefusing, Restores: s.Restores, LastRestore: s.LastRestore, FullCopies: s.FullCopies, LastFullCopy: s.LastFullCopy}
+			LagTime: s.Lag, PendingBytes: s.Pending, Error: s.Err, Replica: s.Replica, Epoch: s.Epoch,
+			Lineage: s.Lineage, HeadVersion: s.HeadVersion, Fork: s.Fork, Restores: s.Restores, LastRestore: s.LastRestore, FullCopies: s.FullCopies, LastFullCopy: s.LastFullCopy}
 	}
 	return f
 }

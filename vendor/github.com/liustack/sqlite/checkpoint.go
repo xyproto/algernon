@@ -28,7 +28,10 @@ import (
 // PRAGMA wal_autocheckpoint reads and sets the number of frames as before.
 //
 // Not for a replicated file, whose replicator runs the checkpoints: its
-// connections have wal_autocheckpoint at 0 and cannot set it. And not for a
+// connections have wal_autocheckpoint at 0 and cannot set it. Nor while the
+// staging folder of the file is there (writeLock.keepWAL), so that the next
+// replica.Start finds the WAL as a process that did not call it, as a
+// migration, left it. And not for a
 // connection with an attached database: SQLite's own cover every database
 // of a connection, the driver's only the main one, so that connection has
 // SQLite's until it detaches.
@@ -60,7 +63,7 @@ func (c *conn) takeCheckpoints() {
 // ran. salt changes when the WAL starts over (csqlite.Conn.WALNow). c holds
 // the write lock l and has just committed. l.mu is held.
 func (c *conn) walDue(l *writeLock, frames int64, salt uint32) bool {
-	if l.replOn || c.walEvery <= 0 || c.walSQLite || c.closed || c.bad {
+	if l.keepWAL || c.walEvery <= 0 || c.walSQLite || c.closed || c.bad {
 		return false
 	}
 	if salt != l.walSalt || frames < l.walAt {
@@ -122,7 +125,7 @@ func (c *conn) checkpoint(l *writeLock, frames int64) {
 // c holds the write lock l and has given up SQLite's, and walDue has looked
 // at the WAL. l.mu is held.
 func (c *conn) walMissed(l *writeLock, frames int64, salt uint32) bool {
-	if l.replOn || c.walEvery <= 0 || c.walSQLite || c.closed || c.bad {
+	if l.keepWAL || c.walEvery <= 0 || c.walSQLite || c.closed || c.bad {
 		return false
 	}
 	moved := frames != l.walLast || salt != l.walLastSalt

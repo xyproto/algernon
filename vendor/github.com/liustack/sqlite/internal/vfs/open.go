@@ -16,6 +16,10 @@ type OpenOptions struct {
 	// ReadOnlyShm is readonly_shm=1: the -shm is opened for reading only,
 	// and can be used only while another process has it set up.
 	ReadOnlyShm bool
+	// Allow is what the connection that opens the file was given to pass
+	// OpenGuard and LockGuard with (no URI option: the host keeps it per
+	// connection), nil for none.
+	Allow any
 }
 
 // Open opens name with SQLITE_OPEN_* flags and no URI options.
@@ -24,16 +28,18 @@ func Open(name string, flags int) (f *File, outFlags int, rc int) {
 }
 
 // OpenGuard, when set, is asked before a main database file opens, by its
-// name as SQLite gives it: an error refuses the open, which fails with
+// name as SQLite gives it and what its connection was given to pass with
+// (OpenOptions.Allow): an error refuses the open, which fails with
 // SQLITE_CANTOPEN having touched no file. Package sqlite sets it before any
 // file opens.
-var OpenGuard func(name string) error
+var OpenGuard func(name string, allow any) error
 
 // CheckOpen is what OpenGuard says of opening name with SQLITE_OPEN_*
-// flags: nil for a file that is not a main database, or a temporary one.
-func CheckOpen(name string, flags int) error {
+// flags for a connection given allow: nil for a file that is not a main
+// database, or a temporary one.
+func CheckOpen(name string, flags int, allow any) error {
 	if OpenGuard == nil || name == "" || flags&openTypeMask != OpenMainDB {
 		return nil
 	}
-	return OpenGuard(name)
+	return OpenGuard(name, allow)
 }

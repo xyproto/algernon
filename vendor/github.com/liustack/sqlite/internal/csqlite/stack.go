@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unsafe"
+
+	"github.com/liustack/sqlite/internal/vfs"
 )
 
 // The shadow stack holds what the C keeps in memory on its stack: locals
@@ -105,6 +107,9 @@ type stack struct {
 	// of the connection, until the error of that open is made (errOf). Only
 	// the goroutine that runs the C touches it.
 	refused error
+	// allow is what the files of the connection are opened with for
+	// vfs.OpenGuard and vfs.LockGuard (OpenAllowed), nil for none.
+	allow any
 	// auth is the authorizer of the program (Conn.SetAuthorizer). authErr
 	// is the error or panic of its last denial in the call that runs, nil
 	// when that denial was a plain DENY, and authFunc says the denial was
@@ -114,6 +119,10 @@ type stack struct {
 	auth     Authorizer
 	authErr  error
 	authFunc bool
+	// unasked says a statement of the driver's own runs (Conn.Synchronous):
+	// the authorizer is not asked about it, and allows. Only the goroutine
+	// that runs the C touches it.
+	unasked bool
 	// wake is the tables of the queues of the file of the connection
 	// (SetWakeTables), nil for none.
 	wake WakeTables
@@ -121,6 +130,16 @@ type stack struct {
 	// of a wait for a lock. A token may be left from an interrupt with no
 	// wait: it ends one sleep early, and the lock is tried once more.
 	interrupted chan struct{}
+	// sleep is how the connection sleeps when SQLite asks the VFS to
+	// (Conn.SetSleep), nil to sleep as asked. writesMain says the step that
+	// runs is of a statement that writes the main database (Stmt.Step):
+	// only its sleeps may reserve. reserved is the File whose WAL_WRITE_LOCK
+	// a sleep of that step reserved, nil for none (reserveWrite), until the
+	// step returns (stepped). Only the goroutine that runs the C touches
+	// them.
+	sleep      SleepFunc
+	writesMain bool
+	reserved   *vfs.File
 }
 
 // stacks finds the stack of a shadow pointer, for a callback that must mark
@@ -152,6 +171,15 @@ func openRefused(sp uintptr, err error) {
 	if v, ok := stacks.Load(stackBase(sp)); ok {
 		v.(*stack).refused = err
 	}
+}
+
+// allowOf is what the files of the connection on the stack of sp are
+// opened with for the guards of package vfs (OpenAllowed).
+func allowOf(sp uintptr) any {
+	if v, ok := stacks.Load(stackBase(sp)); ok {
+		return v.(*stack).allow
+	}
+	return nil
 }
 
 // fileClosed notes that SQLite closed the file of handle h.

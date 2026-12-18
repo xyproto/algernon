@@ -52,6 +52,17 @@ import (
 // frame that the cut drops. When what was copied cannot be told, the WAL is
 // not cut and stays stopped as long as the process runs.
 //
+// A process knows only its own syncs. Another process that committed since
+// the last good sync of this one may have synced the WAL, the frames of this
+// one with it, and been told its commit is on disk: a cut at the first byte
+// this process wrote would take that commit. So the WAL is not cut then, and
+// opens as it is once no other process has it open, as SQLite's own VFS
+// leaves it. Such a commit shows in the header of the WAL index, which
+// SQLite writes only under WAL_WRITE_LOCK and which every commit changes:
+// the process keeps the header as it lets that lock go, and looks again as
+// it takes it and at the failure. What it keeps goes with the WAL, by the
+// identity of the database file (walTrust).
+//
 // While another process has the -shm open, the WAL stays as it is and stays
 // stopped here: that process goes on as with SQLite's own VFS. Once it is
 // gone, the cut is made if the WAL, its index and the database are as the
@@ -89,6 +100,9 @@ type wal struct {
 	// dirty is the first byte written since the last good sync, clean when
 	// none was.
 	dirty atomic.Int64
+	// trust is what the process knows of the commits to the WAL, nil when
+	// its database could not be found as it opened. Set by attachWAL.
+	trust *walTrust
 	// failed says a sync failed. It is set with io held alone, under wals.
 	failed atomic.Bool
 	// settled says the stopped WAL is fit to open again: it was cut, or it
@@ -143,6 +157,10 @@ func (f *File) attachWAL() int {
 			}
 		}
 		w = &wal{id: id, name: f.path, held: -1}
+		var db unix.Stat_t
+		if unix.Stat(strings.TrimSuffix(f.path, "-wal"), &db) == nil {
+			w.trust = holdTrust(fileID{uint64(db.Dev), uint64(db.Ino)})
+		}
 		w.dirty.Store(clean)
 		if wals.m == nil {
 			wals.m = make(map[fileID]*wal)
@@ -210,6 +228,14 @@ type stopped struct {
 	reindex bool
 	// wiped says settle emptied the -shm before a cut that then failed.
 	wiped bool
+	// truncated says the cut was made and noted, and only its sync failed.
+	truncated bool
+	// noted says the cut was noted (addCut): its first Ftruncate returned.
+	noted bool
+	// noCut says another process committed since the last good sync: the
+	// WAL is not cut, and opens as it is once no other process has the
+	// database open.
+	noCut bool
 }
 
 // index is what the cut needs of a WAL index: its header, which every commit
@@ -277,9 +303,11 @@ func kept(x *index, frames uint32, wal int) (off int64, ok bool) {
 // learn takes down what the failed sync left of the WAL name, of the
 // descriptor fd, dirty being the first byte written since its last good
 // sync, and cuts the WAL when no other process has the database open.
-// reindex is stopped.reindex. settled says the WAL is fit to open again. s
-// is nil when what was left could not be learned.
-func learn(name string, fd int, dirty int64, reindex bool) (s *stopped, settled bool) {
+// foreign says another process committed since the last good sync, as far as
+// the process saw as the sync began (walTrust). reindex is stopped.reindex.
+// settled says the WAL is fit to open again. s is nil when what was left
+// could not be learned.
+func learn(name string, fd int, dirty int64, foreign bool, reindex bool) (s *stopped, settled bool) {
 	s = &stopped{at: dirty, reindex: reindex}
 	db := strings.TrimSuffix(name, "-wal")
 	if unix.Stat(db, &s.db) != nil {
@@ -307,13 +335,32 @@ func learn(name string, fd int, dirty int64, reindex bool) (s *stopped, settled 
 		return nil, false
 	}
 	s.shared = true
+	// Under the mutex of WAL_WRITE_LOCK: a connection of the process that
+	// holds it, or EXCLUSIVE on the database, noted as it took it what
+	// another process committed before, and no other process commits while
+	// it holds it. Without one, the header of the index tells: the one read
+	// here is the one settle holds the WAL to later.
+	node.slots[0].mu.Lock()
+	held := node.slots[0].state.Load()&slotExcl != 0 || node.excl
 	var ok bool
-	if s.idx, ok = readIndex(node.fd); !ok {
+	s.idx, ok = readIndex(node.fd)
+	foreign = foreign || node.trust.foreign.Load() || ok && !held && node.trust.changed(s.idx.hdr)
+	node.slots[0].mu.Unlock()
+	if !ok {
 		return nil, false
 	}
 	// With nothing written since the last good sync there is nothing to
 	// cut, whatever a checkpoint copied.
 	if dirty != clean {
+		if foreign {
+			// Another process committed since the last good sync, and may
+			// have synced the WAL: a cut could take a commit it was told is
+			// durable. Nothing is cut, and the WAL opens as it is, as when
+			// another process writes after the failure (settle): once no
+			// other process has the database open, as for a cut.
+			s.noCut = true
+			return s, alone
+		}
 		frames := max(s.idx.nBackfill, s.idx.attempted)
 		if node.slots[shmCkptSlot].state.Load()&slotExcl != 0 || node.excl {
 			// A connection of the process may be at a checkpoint, and then
@@ -357,6 +404,9 @@ func (s *stopped) settle(name string, fd int) bool {
 		return false
 	}
 	defer unlock()
+	if s.noCut {
+		return true
+	}
 	// With the lock, no other process writes.
 	if unix.Stat(db, &st) != nil || !same(&st, &s.db) {
 		return true
@@ -385,6 +435,10 @@ func (s *stopped) settle(name string, fd int) bool {
 // there is none or a node of the process maps it: the node empties it when
 // it closes.
 func (s *stopped) cut(name string, fd, shm int) bool {
+	if s.truncated {
+		// The cut is made and noted: only its sync is left.
+		return syncCut(fd) == nil
+	}
 	var st unix.Stat_t
 	if unix.Fstat(fd, &st) != nil {
 		return false
@@ -405,11 +459,144 @@ func (s *stopped) cut(name string, fd, shm int) bool {
 	if none {
 		return true
 	}
-	// As the sync that failed, the cut may not reach the disk.
-	if faultOn(name, OpTruncate) != OK {
+	var c WALCut
+	if !s.noted {
+		var idx *index
+		if s.shared {
+			idx = &s.idx
+		}
+		c = noteCut(name, fd, st.Size, s.at, idx)
+	}
+	// As the sync that failed, the cut may not reach the disk (a fault),
+	// and an Ftruncate that returned an error may have cut the file or not.
+	failed := faultOn(name, OpTruncate) != OK || retry(func() error { return unix.Ftruncate(fd, s.at) }) != nil
+	if !s.noted {
+		// The cut is noted once, as its first Ftruncate returns: when that
+		// one failed, as one that may have cut, and a later one that works
+		// cuts no more than it may have.
+		s.noted = true
+		c.Failed = failed
+		addCut(name, c)
+	}
+	if failed {
 		return false
 	}
-	return retry(func() error { return unix.Ftruncate(fd, s.at) }) == nil && fullFsync(fd, true) == nil
+	// The frames are gone from the file as from the page cache: only the
+	// sync is left, whether it works or is tried again.
+	s.truncated = true
+	// settle then knows the WAL as the cut left it.
+	if unix.Fstat(fd, &s.wal) != nil {
+		return false
+	}
+	return syncCut(fd) == nil
+}
+
+// A WALCut is a cut of a stopped WAL (TakeWALCuts): the salts in the header
+// of the WAL as it was cut, and the frames the cut kept. Header is false
+// when the header did not read as a WAL header: then neither is known, nor
+// Before. Before is the whole frames the WAL file held before the cut,
+// committed or not. Index says the WAL index was read as the sync failed:
+// MaxFrame is then the frames it counted as committed in the generation of
+// the header, 0 when the index was of the one before (a writer wrote the
+// header of a new generation and did not commit under it).
+// Partial says the cut left part of a frame: SQLite synced inside the
+// frames that repeat the last frame of a commit up to a sector boundary
+// (psow=0, synchronous=FULL), and wrote the rest after the sync, so the
+// frames cut may be only those repeats.
+// Failed says the Ftruncate of the cut returned an error: the WAL may be
+// cut or not, and a cut made by a later try is not noted again.
+// Seq numbers the cuts of the process, of any WAL, from 1 (WALCutSeq).
+type WALCut struct {
+	Salt     [8]byte
+	Frames   uint32
+	Header   bool
+	Before   uint32
+	Index    bool
+	MaxFrame uint32
+	Partial  bool
+	Failed   bool
+	Seq      uint64
+}
+
+// walCuts are the cuts made in the process and not taken yet, by the name
+// of the WAL, and the number of the last cut of each WAL.
+var walCuts struct {
+	sync.Mutex
+	m    map[string][]WALCut
+	last map[string]uint64
+	seq  uint64
+}
+
+// WALCutSeq is the number of the last cut the process made of any WAL, 0
+// for none: a cut of a WAL with a larger Seq was made after.
+func WALCutSeq() uint64 {
+	walCuts.Lock()
+	defer walCuts.Unlock()
+	return walCuts.seq
+}
+
+// WALCutSeqOf is the number of the last cut of the WAL of the database
+// name, taken or not, 0 for none.
+func WALCutSeqOf(name string) uint64 {
+	walCuts.Lock()
+	defer walCuts.Unlock()
+	return walCuts.last[name+"-wal"]
+}
+
+// TakeWALCuts gives the cuts of the WAL of the database name made since the
+// last call, and forgets them. A cut is made before the WAL opens again,
+// so once WALStopped says false after it said true, the cut, if one was
+// made, is here. The replicator learns from it whether frames it had read
+// from the WAL are gone.
+func TakeWALCuts(name string) []WALCut {
+	walCuts.Lock()
+	defer walCuts.Unlock()
+	cuts := walCuts.m[name+"-wal"]
+	delete(walCuts.m, name+"-wal")
+	return cuts
+}
+
+// noteCut notes the cut of the WAL name, of the descriptor fd and size
+// bytes, at the offset at, read before it is made. idx is the WAL index as
+// the sync failed, nil when it is not in the -shm.
+func noteCut(name string, fd int, size, at int64, idx *index) WALCut {
+	var c WALCut
+	var hdr [32]byte
+	n, err := unix.Pread(fd, hdr[:], 0)
+	magic, page := binary.BigEndian.Uint32(hdr[:]), int64(binary.BigEndian.Uint32(hdr[8:]))
+	if err != nil || n != len(hdr) || magic&^1 != 0x377f0682 || page < 512 || page > 65536 || page&(page-1) != 0 {
+		return c
+	}
+	c.Header, c.Salt = true, [8]byte(hdr[16:24])
+	if at > 32 {
+		c.Frames = uint32((at - 32) / (24 + page))
+		c.Partial = (at-32)%(24+page) != 0
+	}
+	if size > 32 {
+		c.Before = uint32((size - 32) / (24 + page))
+	}
+	if idx != nil {
+		c.Index = true
+		if idx.salts() == c.Salt {
+			// mxFrame of the header of the index (struct WalIndexHdr).
+			c.MaxFrame = binary.NativeEndian.Uint32(idx.hdr[16:])
+		}
+	}
+	return c
+}
+
+// addCut records c, a cut of the WAL name that was made.
+func addCut(name string, c WALCut) {
+	walCuts.Lock()
+	defer walCuts.Unlock()
+	if walCuts.m == nil {
+		walCuts.m = make(map[string][]WALCut)
+		walCuts.last = make(map[string]uint64)
+	}
+	walCuts.seq++
+	c.Seq = walCuts.seq
+	walCuts.last[name] = c.Seq
+	walCuts.m[name] = append(walCuts.m[name], c)
 }
 
 // lockNode returns the node of the database id, whose WAL is wal, with its
@@ -481,6 +668,7 @@ func lockDMSAlone(wal string, id fileID) (shm int, own bool, unlock func()) {
 // drop lets the stopped WAL w go. Under wals.
 func (w *wal) drop() {
 	delete(wals.m, w.id)
+	w.trust.release()
 	stoppedWALs.Add(-1)
 	if w.held >= 0 {
 		unix.Close(w.held)
@@ -507,12 +695,16 @@ func (w *wal) release() {
 		w.lift()
 	default:
 		delete(wals.m, w.id)
+		w.trust.release()
 	}
 }
 
 // wrote notes that bytes from off on are about to be written. w.io is held
 // shared.
 func (w *wal) wrote(off int64) {
+	if t := w.trust; t != nil && !t.wrote.Load() {
+		t.wrote.Store(true)
+	}
 	for {
 		d := w.dirty.Load()
 		if d <= off || w.dirty.CompareAndSwap(d, off) {
@@ -524,9 +716,9 @@ func (w *wal) wrote(off int64) {
 // fail stops the WAL after a sync failed, dirty being the first byte written
 // since the last good sync of the WAL, and cuts it there when it can. fd is
 // a descriptor of the WAL, -1 when there is none: the WAL then stays stopped
-// as long as the process runs. reindex is stopped.reindex. w.io is held
-// alone.
-func (w *wal) fail(fd int, dirty int64, reindex bool) {
+// as long as the process runs. foreign is wal.foreign as the sync began.
+// reindex is stopped.reindex. w.io is held alone.
+func (w *wal) fail(fd int, dirty int64, foreign, reindex bool) {
 	wals.Lock()
 	w.failed.Store(true)
 	stoppedWALs.Add(1)
@@ -538,7 +730,7 @@ func (w *wal) fail(fd int, dirty int64, reindex bool) {
 	w.settling = true
 	wals.Unlock()
 	// Without wals: on a disk that fails the cut may take long.
-	s, settled := learn(w.name, fd, dirty, reindex)
+	s, settled := learn(w.name, fd, dirty, foreign, reindex)
 	wals.Lock()
 	w.stop, w.settled, w.settling = s, settled, false
 	wals.Unlock()
@@ -583,8 +775,112 @@ func (f *File) stopWAL() {
 		unix.Close(fd)
 		fd = -1
 	}
-	w.fail(fd, clean, true)
+	w.fail(fd, clean, false, true)
 	if fd >= 0 {
 		unix.Close(fd)
 	}
+}
+
+// syncCut syncs the WAL of the descriptor fd after its cut. A test makes it
+// fail.
+var syncCut = func(fd int) error { return fullFsync(fd, true) }
+
+// A walTrust is what the process knows of the commits to the WAL of one
+// database, by the identity of the database file: whether another process
+// committed since the last good sync of the WAL, which a cut must not
+// take. It lives as long as the wal or the shmNode of the database is in
+// the process, so that a node unmapped and mapped again while the WAL
+// stays open does not lose what was known.
+//
+// SQLite writes the header of the WAL index only under WAL_WRITE_LOCK, and
+// every commit changes it. The node keeps the header as the process lets
+// that lock go (left) and compares as it takes it again (took): when they
+// differ, another process committed in between.
+type walTrust struct {
+	id   fileID // of the database
+	nRef int    // under trusts
+
+	// last is the header as the process last let WAL_WRITE_LOCK go, or as
+	// it first mapped the index, and lastOK says it was read whole. They
+	// are read and written under slots[0].mu of the node of the database,
+	// which is one at a time (shmNodes): the mutex every take and release
+	// of WAL_WRITE_LOCK holds already.
+	last   [48]byte
+	lastOK bool
+	// foreign says another process committed since the last good sync, or
+	// that cannot be told. Sync takes it with dirty.
+	foreign atomic.Bool
+	// wrote says the process wrote to the WAL since its last good sync.
+	// Sync takes it with dirty.
+	wrote atomic.Bool
+}
+
+var trusts struct {
+	sync.Mutex
+	m map[fileID]*walTrust
+}
+
+// holdTrust gives the walTrust of the database id, made if there is none.
+func holdTrust(id fileID) *walTrust {
+	trusts.Lock()
+	defer trusts.Unlock()
+	t := trusts.m[id]
+	if t == nil {
+		t = &walTrust{id: id}
+		if trusts.m == nil {
+			trusts.m = make(map[fileID]*walTrust)
+		}
+		trusts.m[id] = t
+	}
+	t.nRef++
+	return t
+}
+
+// release lets go of a hold of holdTrust. t may be nil.
+func (t *walTrust) release() {
+	if t == nil {
+		return
+	}
+	trusts.Lock()
+	defer trusts.Unlock()
+	if t.nRef--; t.nRef == 0 {
+		delete(trusts.m, t.id)
+	}
+}
+
+// mapped takes down the header h, ok when read whole, as the node maps the
+// index first, unless a header the process left is known: a commit of
+// another process from then on is told from it. Before that the process
+// wrote nothing, so every commit before is before its writes.
+func (t *walTrust) mapped(h [48]byte, ok bool) {
+	if !t.lastOK {
+		t.last, t.lastOK = h, ok
+	}
+}
+
+// took compares the header h, ok when read, as a connection of the process
+// takes WAL_WRITE_LOCK, with the one the process left, and notes a commit
+// of another process. Without a header to compare, as when the process
+// builds the index it found empty, that is one only when the process
+// wrote since its last good sync: then what came between cannot be told.
+func (t *walTrust) took(h [48]byte, ok bool) {
+	if ok && t.lastOK {
+		if h != t.last {
+			t.foreign.Store(true)
+		}
+	} else if t.wrote.Load() {
+		t.foreign.Store(true)
+	}
+}
+
+// left takes down the header h, ok when read, as a connection of the
+// process lets WAL_WRITE_LOCK go, before another process can take it.
+func (t *walTrust) left(h [48]byte, ok bool) {
+	t.last, t.lastOK = h, ok
+}
+
+// changed says whether the header h is not the one the process left, or
+// that cannot be told: another process committed since.
+func (t *walTrust) changed(h [48]byte) bool {
+	return !t.lastOK || t.last != h
 }

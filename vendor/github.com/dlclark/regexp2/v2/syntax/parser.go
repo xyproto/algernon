@@ -109,6 +109,7 @@ const (
 	ErrUnterminatedBracket        = "unterminated [] set"
 	ErrSubtractionMustBeLast      = "a subtraction must be the last element in a character class"
 	ErrReversedCharRange          = "[%c-%c] range in reverse order"
+	ErrLoneBracket                = "lone %c must be escaped"
 )
 
 func (e ErrorCode) String() string {
@@ -649,6 +650,9 @@ func (p *parser) scanRegex() (*RegexNode, error) {
 				if isStopperX(ch) && (ch != '{' || p.isTrueQuantifier()) {
 					break
 				}
+				if err := p.checkECMAUnicodeLoneBracket(ch); err != nil {
+					return nil, err
+				}
 				p.moveRight(1)
 			}
 		} else {
@@ -656,6 +660,9 @@ func (p *parser) scanRegex() (*RegexNode, error) {
 				ch = p.rightChar(0)
 				if isSpecial(ch) && (ch != '{' || p.isTrueQuantifier()) {
 					break
+				}
+				if err := p.checkECMAUnicodeLoneBracket(ch); err != nil {
+					return nil, err
 				}
 				p.moveRight(1)
 			}
@@ -1741,6 +1748,18 @@ func isECMAUnicodeIdentityEscape(ch rune) bool {
 		return true
 	}
 	return false
+}
+
+// checkECMAUnicodeLoneBracket returns an error if ch, about to be scanned as
+// a literal, is a ']', '{' or '}' that ECMAScript Unicode patterns reject.
+// Annex B lets other modes match them literally, but with the Unicode flag
+// they must be escaped and '{' may only start a complete quantifier
+// (https://tc39.es/ecma262/#prod-PatternCharacter).
+func (p *parser) checkECMAUnicodeLoneBracket(ch rune) error {
+	if (ch == ']' || ch == '{' || ch == '}') && p.useOptionE() && p.useOptionU() {
+		return p.getErr(ErrLoneBracket, ch)
+	}
+	return nil
 }
 
 // Scans X for \p{X} or \P{X}

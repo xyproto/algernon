@@ -136,7 +136,13 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 	if err := s.c.checkReplication(); err != nil {
 		return nil, s.c.noteErr(err)
 	}
+	if s.c.gate != nil {
+		s.c.beginCall()
+	}
 	r, err := s.exec(ctx, args)
+	if s.c.call.on {
+		err = s.c.endCall(ctx, err)
+	}
 	if err != nil {
 		return nil, s.c.noteErr(err)
 	}
@@ -167,7 +173,17 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (*result, err
 	// A connection with a query not done keeps the snapshot it read, which the
 	// connection running a batch would not have.
 	if c.wl != nil && !c.writing && !c.private() && c.c.AutoCommit() && !c.c.InTx() && s.s.Mergeable() {
-		return c.wl.submit(ctx, c, s, args)
+		if !c.call.on {
+			return c.wl.submit(ctx, c, s, args)
+		}
+		if err := c.refuseWrite(); err != nil {
+			return nil, err
+		}
+		r, err := c.wl.submit(ctx, c, s, args)
+		if c.refusedStop(err) {
+			c.call.refused = true
+		}
+		return r, err
 	}
 	// The time of a statement that may commit, for Stats: a write that takes
 	// the write lock itself, and a COMMIT run while the connection holds it
@@ -180,11 +196,19 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (*result, err
 	if timed {
 		start = time.Now()
 	}
-	r, err := s.run(ctx, args)
+	var changes int64
+	var auto, held bool
+	if c.call.on {
+		changes, auto, held = c.c.TotalChanges(), c.c.AutoCommit(), c.writing
+	}
+	r, stepped, err := s.run(ctx, args)
 	if timed {
 		c.runTime = time.Since(start)
 	}
 	c.endWrite()
+	if c.call.on {
+		c.noteRun(s, held, stepped, changes, auto, err)
+	}
 	if s.changesConn {
 		// DETACH changes the connection too: settings are read after it.
 		if aerr := c.syncAttached(); err == nil {
@@ -231,20 +255,22 @@ func (c *conn) changed() {
 		c.busyTimeout = time.Duration(ms) * time.Millisecond
 	}
 	c.takeCheckpoints()
+	// synchronous is read again before the next write of a gated file.
+	c.syncFull = false
 }
 
 // run binds args and steps the statement once, with the write lock held if
 // it writes. A context done before the step stops it: SQLite forgets an
-// interrupt that comes before a statement starts.
-func (s *stmt) run(ctx context.Context, args []driver.NamedValue) (*result, error) {
+// interrupt that comes before a statement starts. stepped says it stepped.
+func (s *stmt) run(ctx context.Context, args []driver.NamedValue) (res *result, stepped bool, err error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := s.bind(args); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	res, _, err := s.step(ctx)
-	return res, ctxErr(ctx, err)
+	res, stepped, err = s.step(ctx)
+	return res, stepped, ctxErr(ctx, err)
 }
 
 // step steps the bound statement once and resets it. stepped says it did
@@ -280,7 +306,13 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 	if err := s.c.checkReplication(); err != nil {
 		return nil, s.c.noteErr(err)
 	}
+	if s.c.gate != nil && (s.s == nil || !s.s.CannotCommit()) {
+		s.c.beginCall()
+	}
 	r, err := s.query(ctx, args)
+	if s.c.call.on {
+		r, err = s.c.endQuery(ctx, r, err)
+	}
 	if err != nil {
 		return nil, s.c.noteErr(err)
 	}
@@ -316,6 +348,11 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (*rows, erro
 	if err := c.beginWrite(ctx, s.readOnly); err != nil {
 		return nil, err
 	}
+	var changes int64
+	var auto bool
+	if c.call.on {
+		changes, auto = c.c.TotalChanges(), c.c.AutoCommit()
+	}
 	stop, err := c.watch(ctx)
 	if err != nil {
 		c.endWrite()
@@ -340,16 +377,87 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (*rows, erro
 	if err != nil {
 		stop()
 		s.s.Reset()
-		c.endWrite()
+		c.noteFailedQuery(s, changes, auto, err)
 		return nil, ctxErr(ctx, err)
 	}
 	s.columns()
 	r := &rows{s: s, ctx: ctx, stop: stop, first: true, done: !row}
 	s.rows = r
+	if c.call.on && c.writing && c.c.AutoCommit() {
+		if err := r.buffer(row, changes, auto); err != nil {
+			return nil, err
+		}
+		return r, nil
+	}
 	if !row {
 		r.end()
 	}
 	return r, nil
+}
+
+// noteFailedQuery ends the write lock after a query of s whose first step
+// failed, and notes it for the gate of the file when there is one: changes
+// and auto are as buffer takes them, err what the step gave.
+func (c *conn) noteFailedQuery(s *stmt, changes int64, auto bool, err error) {
+	held := c.writing
+	c.endWrite()
+	if c.call.on {
+		c.noteRun(s, held, true, changes, auto, err)
+	}
+}
+
+// buffer reads every row of a query that holds the write lock of a gated
+// file in autocommit (INSERT ... RETURNING, a COMMIT run with Query), row
+// saying the first step gave one, and ends the statement: what it wrote
+// commits and the lock goes back now, before the call waits (gate.go), and
+// closing the rows commits nothing later. changes and auto are the rows SQLite had counted and whether the
+// connection was in autocommit before the first step. On an error the
+// rows are done with.
+func (r *rows) buffer(row bool, changes int64, auto bool) error {
+	s, c := r.s, r.s.c
+	held := c.writing
+	buf := [][]driver.Value{}
+	var err error
+	for row {
+		vals := make([]driver.Value, len(s.cols))
+		for i := range vals {
+			if vals[i], err = r.column(i); err != nil {
+				break
+			}
+		}
+		if err != nil {
+			break
+		}
+		buf = append(buf, vals)
+		if row, err = s.s.Step(); err != nil {
+			break
+		}
+	}
+	r.end()
+	if rerr := s.s.Reset(); err == nil {
+		err = rerr
+	}
+	c.endWrite()
+	c.noteRun(s, held, true, changes, auto, err)
+	if err != nil {
+		r.close = true
+		s.rows = nil
+		return ctxErr(r.ctx, err)
+	}
+	if c.bufs == nil {
+		c.bufs = map[*rows]*rowBuf{}
+	}
+	c.bufs[r] = &rowBuf{vals: buf}
+	r.buffered, r.first = true, false
+	return nil
+}
+
+// A rowBuf holds the rows of a query read before it returned (buffer), and
+// how many of them NextRow gave. It is kept beside the rows, in conn.bufs,
+// so that the rows of other queries keep their size.
+type rowBuf struct {
+	vals [][]driver.Value
+	at   int
 }
 
 // bind gives each parameter of the statement its argument, and refuses
@@ -523,6 +631,10 @@ func (c *conn) watch(ctx context.Context) (func(), error) {
 // ctxErr is the error of the context when it ended the statement, or its
 // wait for a lock: SQLite then says the file is locked.
 func ctxErr(ctx context.Context, err error) error {
+	if err == nil {
+		// Before errors.As, whose target would be allocated on every call.
+		return nil
+	}
 	var e *csqlite.Error
 	// SQLITE_INTERRUPT, and SQLITE_BUSY itself: SQLITE_BUSY_SNAPSHOT and
 	// the like are not the end of a wait.
@@ -549,6 +661,9 @@ type rows struct {
 	first bool
 	done  bool
 	close bool
+	// buffered says every row was read before the query returned (buffer):
+	// they are in conn.bufs.
+	buffered bool
 }
 
 // end stops watching the context once the statement has ended, so that no
@@ -582,6 +697,9 @@ func (r *rows) Close() error {
 		return nil
 	}
 	r.close = true
+	if r.buffered {
+		delete(r.s.c.bufs, r)
+	}
 	r.stop()
 	r.s.rows = nil
 	err := r.s.s.Reset()
@@ -609,6 +727,17 @@ func (r *rows) NextRow() error {
 	if r.close {
 		return errRowsClosed
 	}
+	if r.buffered {
+		b := r.s.c.bufs[r]
+		if b.at == len(b.vals) {
+			return io.EOF
+		}
+		b.at++
+		if r.t != nil {
+			r.t.q.rows++
+		}
+		return nil
+	}
 	if r.first {
 		r.first = false
 		if r.done {
@@ -622,13 +751,25 @@ func (r *rows) NextRow() error {
 	if r.done {
 		return io.EOF
 	}
+	c := r.s.c
+	gated := c.gate != nil && !r.s.s.CannotCommit()
+	if gated {
+		// A step of a query that took no write lock commits only a write
+		// SQLite runs inside it: the call waits for it then. A read commits
+		// nothing, and costs nothing more.
+		c.beginCall()
+	}
 	row, err := r.s.s.Step()
+	err = ctxErr(r.ctx, err)
+	if gated {
+		err = c.endCall(r.ctx, err)
+	}
 	if err != nil {
 		r.end()
 		if r.t != nil {
 			r.t.q.failed = true
 		}
-		return r.s.c.noteErr(ctxErr(r.ctx, err))
+		return c.noteErr(err)
 	}
 	if !row {
 		r.end()
@@ -662,6 +803,15 @@ func (r *rows) value(i int) (driver.Value, error) {
 	if r.close {
 		return nil, errRowsClosed
 	}
+	if r.buffered {
+		b := r.s.c.bufs[r]
+		return b.vals[b.at-1][i], nil
+	}
+	return r.column(i)
+}
+
+// column is column i of the row the statement is on, as value gives it.
+func (r *rows) column(i int) (driver.Value, error) {
 	s := r.s.s
 	switch s.ColumnType(i) {
 	case csqlite.TypeInteger:

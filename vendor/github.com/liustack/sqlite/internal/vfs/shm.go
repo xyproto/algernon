@@ -77,6 +77,13 @@ type shmNode struct {
 		salts     [8]byte
 		attempted uint32
 	}
+	// trust is what the process knows of the commits to the WAL of the
+	// database, kept as long as the WAL or a node of the database is in the
+	// process. See foreignCommit.
+	trust *walTrust
+	// index is the start of region 0 once it is mapped: the two copies of
+	// the header of the WAL index. It stays mapped until the node closes.
+	index atomic.Pointer[[96]byte]
 }
 
 // shmSlot is one slot of the wal-index in this process.
@@ -210,6 +217,9 @@ type shm struct {
 	node   *shmNode
 	shared uint16 // slots locked shared
 	excl   uint16 // slots locked exclusive
+	// reserved says the File holds WAL_WRITE_LOCK, and SQLite does not
+	// know it yet (ReserveWriteLock).
+	reserved bool
 }
 
 // ShmMap returns the address of region n of the wal-index, each region size
@@ -258,9 +268,12 @@ func (f *File) ShmMap(n, size int, extend bool) (uintptr, int) {
 	}
 	if f.lock >= LockExclusive && !node.excl && len(node.maps) > 0 {
 		// The File took EXCLUSIVE before it opened the WAL index, as a
-		// connection that leaves WAL mode without having read the WAL.
+		// connection that leaves WAL mode without having read the WAL. It
+		// is the take of EXCLUSIVE for the index (exclusive): SQLite takes
+		// no lock on the index from now on.
 		node.excl = true
 		node.noteCkpt()
+		node.writeLockAsExclusive(true)
 	}
 	var addr uintptr
 	if n < len(node.regions) {
@@ -314,6 +327,12 @@ func (node *shmNode) mapRegions(want, size, perMap int, extend bool) int {
 		}
 		m.addr = p
 		node.maps = append(node.maps, m)
+		if len(node.maps) == 1 {
+			node.index.Store((*[96]byte)(p))
+			node.slots[0].mu.Lock()
+			node.trust.mapped(node.header())
+			node.slots[0].mu.Unlock()
+		}
 		for i := range perMap {
 			node.regions = append(node.regions, uintptr(p)+uintptr(i*size))
 		}
@@ -384,6 +403,7 @@ func newShmNode(f *File, id fileID) (*shmNode, int) {
 		return nil, rc
 	}
 	node.unlocked = rc == ReadOnlyCantInit
+	node.trust = holdTrust(id)
 	node.timer = time.AfterFunc(time.Hour, node.releaseIdle)
 	node.timer.Stop()
 	return node, rc
@@ -574,6 +594,12 @@ func (s *shm) lockExcl(offset, n int, mask uint16) int {
 		if err := setLock(node.fd, &slots[0].fl, unix.F_WRLCK, int64(shmBase+offset), int64(n)); err != nil {
 			rc = lockError(err, IOErrShmLock)
 		}
+		if rc == OK && offset == 0 {
+			// WAL_WRITE_LOCK, before the slot shows as held: learn, which
+			// skips its own look while a connection of the process holds
+			// the slot, finds the commit noted by then.
+			node.foreignCommit()
+		}
 	}
 	idle := false
 	for i := range slots {
@@ -649,7 +675,28 @@ func (node *shmNode) exclusive(held bool) {
 	if held {
 		node.noteCkpt()
 	}
+	node.writeLockAsExclusive(held)
 	node.mu.Unlock()
+}
+
+// writeLockAsExclusive does, as a File of the process takes EXCLUSIVE on the
+// database (held) or lets it go, what a take or a release of WAL_WRITE_LOCK
+// does with the header of the WAL index (foreignCommit): with
+// locking_mode=EXCLUSIVE SQLite commits without taking WAL_WRITE_LOCK, and
+// while the database is locked EXCLUSIVE no other process commits. A
+// connection of the process that holds WAL_WRITE_LOCK does the same as it
+// lets it go. node.mu is held.
+func (node *shmNode) writeLockAsExclusive(held bool) {
+	sl := &node.slots[0]
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+	switch {
+	case sl.state.Load()&slotExcl != 0:
+	case held:
+		node.foreignCommit()
+	default:
+		node.trust.left(node.header())
+	}
 }
 
 // copies is called before a File that has the WAL index open writes the
@@ -763,6 +810,10 @@ func (node *shmNode) unlockExcl(mask uint16) (first error) {
 		rest &^= uint16(1<<hi - 1<<lo)
 		for i := lo; i < hi; i++ {
 			node.slots[i].mu.Lock()
+		}
+		if lo == 0 {
+			// WAL_WRITE_LOCK, before another process can take it.
+			node.trust.left(node.header())
 		}
 		typ, state := int16(unix.F_UNLCK), int32(0)
 		if hi-lo == 1 && shmReadSlots&(1<<lo) != 0 && !node.others.Load() {
@@ -908,7 +959,7 @@ func (f *File) ShmUnmap(remove bool) int {
 		return OK
 	}
 	if ioWatch.Load() != nil {
-		defer watchIO(s.node.path, OpShmUnmap, time.Now())
+		defer watchIO(s.node.path, OpShmUnmap, beginIO(s.node.path, OpShmUnmap))
 	}
 	f.shm = nil
 	node := s.node
@@ -919,6 +970,7 @@ func (f *File) ShmUnmap(remove bool) int {
 	f.ckptLetGo()
 	if f.lock >= LockExclusive {
 		node.excl = false
+		node.writeLockAsExclusive(false)
 	}
 	node.mu.Unlock()
 
@@ -936,9 +988,11 @@ func (f *File) ShmUnmap(remove bool) int {
 		node.timer.Stop()
 	}
 	node.mu.Unlock()
+	node.index.Store(nil)
 	for _, m := range node.maps {
 		unix.MunmapPtr(m.addr, m.size)
 	}
+	node.trust.release()
 	if node.alone {
 		// To 3 bytes, as the first process to open it does (see lockDMS):
 		// a process that was about to take the DMS lock for reading, having
@@ -975,4 +1029,25 @@ func (f *File) shmShared() bool {
 	typ, err := testLock(node.fd, &node.fl, shmDMS, 1)
 	node.mu.Unlock()
 	return err == nil && typ != unix.F_UNLCK
+}
+
+// header is the header of the WAL index, as the first of its two copies
+// holds it. ok is false when the index is not mapped, or the two copies
+// differ: a writer is writing it.
+func (node *shmNode) header() (h [48]byte, ok bool) {
+	p := node.index.Load()
+	if p == nil {
+		return h, false
+	}
+	b := *p
+	h = [48]byte(b[:48])
+	return h, h == [48]byte(b[48:])
+}
+
+// foreignCommit looks, as a connection of the process takes
+// WAL_WRITE_LOCK, whether another process committed since the process last
+// let it go (walTrust.took). slots[0].mu is held, and the lock is had in
+// the kernel.
+func (node *shmNode) foreignCommit() {
+	node.trust.took(node.header())
 }

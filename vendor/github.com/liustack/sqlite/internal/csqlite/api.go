@@ -122,12 +122,64 @@ type Conn struct {
 	// justChanged says the last Prepare was of such a statement, whether it
 	// failed or not.
 	justChanged bool
+	// failedOnMain says the last Prepare failed after goClassify saw nothing
+	// but reads and writes of tables of main (PrepareFailedOnMain).
+	failedOnMain bool
 	// spent says a call on the connection failed with SQLITE_NOMEM,
 	// SQLITE_IOERR or SQLITE_FULL (Spent).
 	spent bool
 	// stmts counts the statements of Prepare not yet finalized
 	// (SetAuthorizer).
 	stmts int
+	// watch says the calls into SQLite that may commit note whether they
+	// did (WatchCommits), and saw that one did since TakeCommitted.
+	watch, saw bool
+}
+
+// WatchCommits makes each call into SQLite that may commit (a step, a
+// reset, a finalize, an Exec) note whether it committed, until it is
+// turned off: a call after which the connection wrote pages to its files
+// and has no write transaction open. Every commit in WAL mode writes a
+// frame, also one with no page changed (it writes page 1), and the pager
+// counts each frame it writes for the connection that writes it
+// (SQLITE_DBSTATUS_CACHE_WRITE), so no commit of the connection goes
+// unseen. A write transaction that spilled pages and is still open is no
+// commit. One that spilled and then rolled back in the same call counts as
+// one: a wait too many, never one too few. Writes of the temporary or an
+// attached database count too. Off, each such call costs a test of a
+// field. It clears what was seen.
+func (c *Conn) WatchCommits(on bool) { c.watch, c.saw = on, false }
+
+// TakeCommitted says whether a call into SQLite committed on the
+// connection since WatchCommits or the last TakeCommitted, as WatchCommits
+// says, and clears it.
+func (c *Conn) TakeCommitted() bool {
+	saw := c.saw
+	c.saw = false
+	return saw
+}
+
+// pagesWritten is the count of pages the connection wrote to its files
+// (SQLITE_DBSTATUS_CACHE_WRITE), or -1 on a broken connection.
+func (c *Conn) pagesWritten() int64 {
+	if c.brokenErr() != nil {
+		return -1
+	}
+	a := c.args()
+	cur, hi := a.word(), a.word()
+	sqlite3_db_status64(a.top, c.db, 9, cur, hi, 0) // SQLITE_DBSTATUS_CACHE_WRITE
+	return *(*int64)(at(cur))
+}
+
+// noteCommit notes a call into SQLite that committed (WatchCommits), given
+// the pages written before it.
+func (c *Conn) noteCommit(before int64) {
+	if before < 0 || c.brokenErr() != nil {
+		return
+	}
+	if c.pagesWritten() != before && !c.InWrite() {
+		c.saw = true
+	}
 }
 
 // args builds the strings and out-parameters of one call on the shadow
@@ -181,6 +233,13 @@ const maxName = 1 << 16
 // one shadow stack, so two goroutines cannot run on it at once, and a mutex
 // of SQLite could not tell them apart.
 func Open(name string, flags int, vfs string) (*Conn, error) {
+	return OpenAllowed(name, flags, vfs, nil)
+}
+
+// OpenAllowed is Open for a connection whose files are opened and locked
+// with allow given to vfs.OpenGuard and vfs.LockGuard: only this
+// connection passes with it.
+func OpenAllowed(name string, flags int, vfs string, allow any) (*Conn, error) {
 	if flags&OpenFullMutex != 0 {
 		return nil, &Error{code: 21, msg: "OpenFullMutex is not supported: a connection is used by one goroutine at a time"}
 	}
@@ -194,6 +253,7 @@ func Open(name string, flags int, vfs string) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	st.allow = allow
 	c := &Conn{st: st, sp: st.sp()}
 	a := c.args()
 	pdb := a.word()
@@ -381,6 +441,9 @@ func (c *Conn) Exec(sql string) error {
 	if err := c.brokenErr(); err != nil {
 		return err
 	}
+	if c.watch {
+		defer c.noteCommit(c.pagesWritten())
+	}
 	if len(sql) > big {
 		p := stageAlloc(uintptr(len(sql) + 1))
 		if p == 0 {
@@ -410,6 +473,7 @@ func (c *Conn) execResult(r int32) error {
 // nil statement with no error is sql with no statement in it.
 func (c *Conn) Prepare(sql string) (s *Stmt, tail string, err error) {
 	c.justChanged = false
+	c.failedOnMain = false
 	if err := c.brokenErr(); err != nil {
 		return nil, "", err
 	}
@@ -463,6 +527,7 @@ func (c *Conn) prepare(sql string) (s *Stmt, tail string, err error) {
 		c.changed = true
 	}
 	if r != OK {
+		c.failedOnMain = kind&^(writesMain|wakes) == 0
 		return nil, "", c.err(int(r))
 	}
 	// The error of a denial SQLite went past stays with this call.
@@ -475,6 +540,9 @@ func (c *Conn) prepare(sql string) (s *Stmt, tail string, err error) {
 		return nil, tail, nil
 	}
 	c.stmts++
+	// A pragma table named only in JOIN ... USING or NATURAL JOIN is one
+	// goClassify does not see: the program of the statement opens it.
+	kind |= int32(go_pragma_tables(a.top, p))
 	writes := int32(sqlite3_stmt_readonly(a.top, p)) == 0 || kind&mayWrite != 0
 	if int32(sqlite3_stmt_isexplain(a.top, p)) != 0 {
 		// EXPLAIN lists the program of the statement and runs none of it.
@@ -484,8 +552,14 @@ func (c *Conn) prepare(sql string) (s *Stmt, tail string, err error) {
 		kind &^= writesMain
 		writes = false
 	}
+	// A statement SQLite counts read-only that gives columns ends no
+	// transaction (COMMIT, END and RELEASE give none): none of its calls
+	// commits on the connection.
+	noCommit := !writes && int32(sqlite3_column_count(a.top, p)) > 0
 	asks := c.st.auth != nil
-	return &Stmt{c: c, p: p, kind: kind, gen: gen, writes: writes, asks: asks, slow: asks || kind&readsWALAuto != 0}, tail, nil
+	begins := beginsWrite(sql)
+	return &Stmt{c: c, p: p, kind: kind, gen: gen, writes: writes, noCommit: noCommit, asks: asks, slow: asks || kind&readsWALAuto != 0,
+		begins: begins, writesMain: begins || kind&writesMain != 0}, tail, nil
 }
 
 // NoStatement says that SQLite would prepare no statement from sql, and
@@ -540,6 +614,68 @@ func NoStatement(sql string) bool {
 			return false
 		}
 	}
+}
+
+// beginsWrite says the first statement of sql is BEGIN IMMEDIATE or BEGIN
+// EXCLUSIVE, which starts a write transaction on each database of the
+// connection: those keywords in any case, with white space and comments
+// around them. SQLite prepared the statement, so the rest of it is right.
+func beginsWrite(sql string) bool {
+	w, i := word(sql, skipBlank(sql, 0))
+	if !isWord(w, "begin") {
+		return false
+	}
+	w, _ = word(sql, skipBlank(sql, i))
+	return isWord(w, "immediate") || isWord(w, "exclusive")
+}
+
+// skipBlank is where the first byte of sql from i that is not white space
+// or in a comment is, len(sql) for none.
+func skipBlank(sql string, i int) int {
+	for i < len(sql) {
+		c := sql[i]
+		switch {
+		case c == ' ' || '\t' <= c && c <= '\r':
+			i++
+		case c == '-' && i+1 < len(sql) && sql[i+1] == '-':
+			for i += 2; i < len(sql) && sql[i] != '\n'; i++ {
+			}
+		case c == '/' && i+1 < len(sql) && sql[i+1] == '*':
+			for i += 2; i < len(sql) && !(sql[i] == '*' && i+1 < len(sql) && sql[i+1] == '/'); i++ {
+			}
+			i += 2
+		default:
+			return i
+		}
+	}
+	return len(sql)
+}
+
+// word is the identifier or keyword of sql that starts at i, and where it
+// ends.
+func word(sql string, i int) (string, int) {
+	j := i
+	for j < len(sql) {
+		c := sql[j] | 0x20
+		if !('a' <= c && c <= 'z' || '0' <= sql[j] && sql[j] <= '9' || sql[j] == '_' || sql[j] == '$' || sql[j] >= 0x80) {
+			break
+		}
+		j++
+	}
+	return sql[i:j], j
+}
+
+// isWord says w is the keyword k, given in lower case, in any case.
+func isWord(w, k string) bool {
+	if len(w) != len(k) {
+		return false
+	}
+	for i := range len(w) {
+		if w[i]|0x20 != k[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // rollbacks is how many transactions SQLite has rolled back on the
@@ -652,6 +788,10 @@ func (c *Conn) SetBusy(f BusyFunc, note LockNote) {
 	c.st.busy, c.st.lockNote = f, note
 }
 
+// SetSleep sets how the connection sleeps between two tries to start a read
+// of the WAL, nil to sleep as SQLite asks.
+func (c *Conn) SetSleep(f SleepFunc) { c.st.sleep = f }
+
 // BusyTimeoutNow is the busy timeout of the connection in milliseconds, 0
 // for none, as PRAGMA busy_timeout reads it. ok is false when the
 // connection is broken. It runs no statement, so it also tells after a
@@ -726,8 +866,11 @@ type Stmt struct {
 	// writes says the statement is not read-only. paused says it stopped
 	// at a row, when the connection had rolled back rollbacks
 	// transactions.
-	writes    bool
-	paused    bool
+	writes bool
+	paused bool
+	// noCommit says no call of the statement commits on the connection
+	// (CannotCommit): WatchCommits does not watch them.
+	noCommit  bool
 	rollbacks uint32
 	// again says Reprepares was seen above zero (PreparedAgain).
 	again bool
@@ -740,6 +883,13 @@ type Stmt struct {
 	// wal_autocheckpoint (stepBefore).
 	asks bool
 	slow bool
+	// begins says the statement is BEGIN IMMEDIATE or EXCLUSIVE (beginsWrite),
+	// and writesMain that it writes the main database, as such a BEGIN or
+	// as a write of a table of main (kind): SQLite writes after it starts a
+	// read of main in its step, which may reserve the write lock for it
+	// (SleepFunc).
+	begins     bool
+	writesMain bool
 }
 
 // lost says whether a statement that writes lost its transaction while it
@@ -781,6 +931,7 @@ func (s *Stmt) Sort() error {
 	kind, gen, err := s.classify()
 	s.kind = kind
 	s.slow = s.asks || kind&readsWALAuto != 0
+	s.writesMain = s.begins || kind&writesMain != 0
 	if err == nil {
 		s.sorted, s.gen = p, gen
 	}
@@ -831,6 +982,51 @@ func (c *Conn) SetChangedItself(v bool) { c.changed = v }
 // connection, even one that failed after SQLite applied it (PRAGMA
 // busy_timeout = 0 junk).
 func (c *Conn) JustChanged() bool { return c.justChanged }
+
+// PrepareFailedOnMain says the last Prepare failed after goClassify saw
+// nothing but reads and writes of tables of the main database: no PRAGMA,
+// no other database, no Go table, nothing that changes the connection. It
+// may have seen nothing at all, when the prepare failed before SQLite asked
+// about anything.
+func (c *Conn) PrepareFailedOnMain() bool { return c.failedOnMain }
+
+// schemaCheck reads nothing, and steps the check of the schema cookie of
+// main that SQLite codes for any statement that reads a table of main.
+const schemaCheck = "SELECT 1 FROM main.sqlite_schema WHERE 0"
+
+// SchemaWasOld says the schema of main the connection had in memory was
+// older than the one of the file, and has read the file's. A connection
+// keeps the schema it last read until it steps a statement, and SQLite
+// fails some statements as it prepares them against that old schema
+// without reading it again: only errors such as "no such table" make
+// sqlite3_prepare look at the schema cookie (Parse.checkSchema). The step of
+// schemaCheck compares the cookie of the file with the one in memory: when
+// they differ SQLite drops the schema, reads it again and prepares the
+// statement again, which its count of REPREPARE tells.
+//
+// It runs only outside a transaction, where the step opens a read of its
+// own and ends it, and takes no lock a write holds. The authorizer of the
+// program is not asked about it: it is the driver's, as the ROLLBACK of
+// RollbackUnasked is. A failure of the check (SQLITE_BUSY once the busy
+// handler gave up, an interrupt) says false.
+func (c *Conn) SchemaWasOld() bool {
+	if c.brokenErr() != nil || !c.AutoCommit() || c.InTx() {
+		return false
+	}
+	w := (*int32)(at(c.classifyWord() + askOffset))
+	ask := *w
+	*w = 0
+	defer func() { *w = ask }()
+	s, _, err := c.prepare(schemaCheck)
+	if err != nil || s == nil {
+		return false
+	}
+	defer s.Finalize()
+	if _, err := s.Step(); err != nil {
+		return false
+	}
+	return s.Reprepares() != 0
+}
 
 // Reprepares is how many times SQLite prepared the statement again, after a
 // change of the schema or for the value of an argument, counted modulo 2^32
@@ -887,8 +1083,15 @@ func (s *Stmt) Finalize() error {
 		s.p = 0
 		return err
 	}
+	pw := int64(-1)
+	if s.c.watch && !s.noCommit {
+		pw = s.c.pagesWritten()
+	}
 	r := sqlite3_finalize(s.c.sp, s.p)
 	s.p = 0
+	if pw >= 0 {
+		s.c.noteCommit(pw)
+	}
 	return s.err(r)
 }
 
@@ -898,8 +1101,15 @@ func (s *Stmt) Reset() error {
 		return err
 	}
 	lost := s.lost()
+	pw := int64(-1)
+	if s.c.watch && !s.noCommit {
+		pw = s.c.pagesWritten()
+	}
 	// A statement stopped before its end finishes its write here.
 	err := s.err(sqlite3_reset(s.c.sp, s.p))
+	if pw >= 0 {
+		s.c.noteCommit(pw)
+	}
 	if lost && err == nil {
 		err = ErrRolledBack
 	}
@@ -953,7 +1163,20 @@ func (s *Stmt) Step() (bool, error) {
 	if queues {
 		*(*int32)(at(cw + wakesOffset)) = 0
 	}
+	if s.writesMain {
+		s.c.st.writesMain = true
+	}
+	pw := int64(-1)
+	if s.c.watch && !s.noCommit {
+		pw = s.c.pagesWritten()
+	}
 	r := int32(sqlite3_step(s.c.sp, s.p))
+	if s.writesMain {
+		s.c.st.stepped()
+	}
+	if pw >= 0 {
+		s.c.noteCommit(pw)
+	}
 	if queues && *(*int32)(at(cw + wakesOffset)) != 0 {
 		s.kind |= wakes
 	}
@@ -1022,6 +1245,11 @@ func (s *Stmt) Kept() bool { return s.kept }
 // ReadOnly says whether the statement writes nothing: SQLite counts it as
 // read-only, or it is an EXPLAIN.
 func (s *Stmt) ReadOnly() bool { return !s.writes }
+
+// CannotCommit says no step, reset or finalize of the statement commits on
+// the connection: SQLite counts it read-only, or it is an EXPLAIN, and it
+// gives columns, which no statement that ends a transaction does.
+func (s *Stmt) CannotCommit() bool { return s.noCommit }
 
 // ParamCount is the number of the largest parameter.
 func (s *Stmt) ParamCount() int { return int(int32(sqlite3_bind_parameter_count(s.c.sp, s.p))) }

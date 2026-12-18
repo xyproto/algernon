@@ -569,6 +569,7 @@ var goasmKeep = []any{
 	go_init,
 	go_page_count,
 	go_page_size,
+	go_pragma_tables,
 	go_query_only,
 	go_read_page,
 	go_reset_schema,
