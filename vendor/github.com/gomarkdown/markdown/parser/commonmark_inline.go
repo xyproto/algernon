@@ -509,7 +509,7 @@ func commonMarkUnnestAutolinks(node ast.Node, autolinks map[*ast.Link]bool, inLi
 }
 
 func commonMarkLabel(label []byte) string {
-	return textutil.CaseFold(strings.Join(strings.FieldsFunc(string(label), func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' }), " "))
+	return textutil.CommonMarkLabel(string(label))
 }
 
 func commonMarkUnicodeSpace(r rune) bool {

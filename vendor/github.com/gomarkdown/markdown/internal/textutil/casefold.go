@@ -5,6 +5,14 @@ import (
 	"unicode"
 )
 
+// CommonMarkLabel returns the key used to match CommonMark reference labels.
+func CommonMarkLabel(label string) string {
+	words := strings.FieldsFunc(label, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	})
+	return CaseFold(strings.Join(words, " "))
+}
+
 // CaseFold returns a key for Unicode default caseless matching. SimpleFold
 // supplies equivalence cycles; the full-fold table supplies expanding mappings.
 func CaseFold(s string) string {
