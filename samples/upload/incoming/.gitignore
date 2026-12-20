@@ -1,1 +1,2 @@
-samples/upload/files/*.*
+*
+!.gitignore

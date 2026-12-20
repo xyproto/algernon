@@ -4,8 +4,10 @@ package upload
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/textproto"
 	"os"
@@ -165,18 +167,21 @@ func uploadedFileMimeType(L *lua.LState) int {
 // Write the uploaded file to the given full filename.
 // Does not overwrite files.
 func (ulf *UploadedFile) write(fullFilename string, fperm os.FileMode) error {
-	// Check if the file already exists
-	if _, err := os.Stat(fullFilename); err == nil { // exists
+	f, err := os.OpenFile(fullFilename, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fperm)
+	if errors.Is(err, fs.ErrExist) {
 		logrus.Error(fullFilename, " already exists")
 		return fmt.Errorf("file exists: %s", fullFilename)
-	}
-	// Write the uploaded file
-	f, err := os.OpenFile(fullFilename, os.O_WRONLY|os.O_CREATE, fperm)
-	if err != nil {
+	} else if err != nil {
 		logrus.Error("error when creating ", fullFilename)
 		return err
 	}
 	defer f.Close()
+	if err := utils.MarkUploaded(f); err != nil {
+		logrus.Error("could not mark ", fullFilename, " as uploaded, removing it: ", err)
+		f.Close()
+		os.Remove(fullFilename)
+		return err
+	}
 	// Copy the data to a new buffer, to keep the data and the length
 	fileDataBuffer := bytes.NewBuffer(ulf.buf.Bytes())
 	if _, err := io.Copy(f, fileDataBuffer); err != nil {

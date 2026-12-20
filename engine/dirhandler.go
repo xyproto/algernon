@@ -166,6 +166,10 @@ func (ac *Config) DirPage(w http.ResponseWriter, req *http.Request, rootdir, dir
 	for _, indexfile := range indexFilenames {
 		filename = filepath.Join(dirname, indexfile)
 		if ac.fs.Exists(filename) && (!ac.strictSymlinks || utils.ResolvesWithinDir(rootdir, filename)) {
+			if status := ac.resolvedAccessStatus(w, req, rootdir, filename); status != 0 {
+				ac.refuse(w, req, status)
+				return
+			}
 			ac.FilePage(w, req, filename, luaDataFilename)
 			return
 		}
@@ -188,6 +192,10 @@ func (ac *Config) DirPage(w http.ResponseWriter, req *http.Request, rootdir, dir
 		}
 		filename = filepath.Join(ancestor, "handler.lua")
 		if ac.fs.Exists(filename) && (!ac.strictSymlinks || utils.ResolvesWithinDir(rootAbs, filename)) {
+			if status := ac.resolvedAccessStatus(w, req, rootAbs, filename); status != 0 {
+				ac.refuse(w, req, status)
+				return
+			}
 			ac.FilePage(w, req, filename, luaDataFilename)
 			return
 		}
@@ -211,7 +219,7 @@ func (ac *Config) DirPage(w http.ResponseWriter, req *http.Request, rootdir, dir
 func (ac *Config) readDirConfig(filename string) DirConfig {
 	// Check mtime
 	info, err := os.Stat(filename)
-	if err != nil {
+	if err != nil || utils.IsUploaded(filename) {
 		return DirConfig{}
 	}
 	mtime := info.ModTime()

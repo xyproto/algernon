@@ -17,7 +17,7 @@ function handleUpload()
   -- Receive the file
   u, err = UploadedFile(formID)
   if err ~= "" then
-    print([[<font style="color: red">]] .. err .. [[</font>]])
+    print([[<font style="color: red">]] .. htmlescape(err) .. [[</font>]])
     error(413) -- Request entity too large
     return
   end
@@ -26,9 +26,9 @@ function handleUpload()
   local saved = u:savein("incoming")
 
   -- Output various info about the uploaded file
-  print("Filename: " .. u:filename() .. [[<br>]])
+  print("Filename: " .. htmlescape(u:filename()) .. [[<br>]])
   print("Size: " .. u:size() .. [[ bytes<br>]])
-  print("Content type: " .. u:mimetype() .. [[<br>]])
+  print("Content type: " .. htmlescape(u:mimetype()) .. [[<br>]])
   print("Saved: " .. tostring(saved) .. [[<br>]])
 end
 
