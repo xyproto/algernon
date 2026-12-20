@@ -1,5 +1,18 @@
 # Changelog
 
+Changes from 1.19.2 to 1.19.3
+=============================
+
+* security: Uploaded files are now marked as uploaded with an ext attribute, NTFS stream or a .name file.
+  Marked files are never executed or rendered, and Content-Security-Policy: sandbox is set.
+  Also, files can no longer be saved through an existing symlink. If an upload can't be marked, it is removed and the save returns false.
+* security: Fixed a race where template functions from `data.lua` could run on a Lua state another request was using.
+* security: Fixed a server crash caused by concurrent requests for Markdown pages with a dotted theme name, such as theme: my.css.
+* security: Symlinks inside the served directory now get the permission and `--hide-dotfiles` rules of the file they point to.
+* security: The HMR endpoint now respects permissions in `--domain` and `--letsencrypt` mode.
+* performance: Pongo2 and Amber pages that use `data.lua` render many times faster and use less memory.
+* HMR now works in `--domain` mode.
+
 Changes from 1.19.1 to 1.19.2
 =============================
 
