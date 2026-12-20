@@ -48,6 +48,14 @@ func (ac *Config) HMRUpdateHandler(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	if ac.serverAddDomain {
+		domain, ok := domainDirectory(utils.GetDomain(req))
+		if !ok {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
+		serverRoot = filepath.Join(serverRoot, domain)
+	}
 	if resolved, err := filepath.EvalSymlinks(serverRoot); err == nil {
 		serverRoot = resolved
 	}
@@ -69,7 +77,7 @@ func (ac *Config) HMRUpdateHandler(w http.ResponseWriter, req *http.Request) {
 
 	// Only script files can be hot-swapped. Serving anything else, like .env
 	// or .lua, would just be a way to read files.
-	if !servableByHMR(absPath) {
+	if !servableByHMR(absPath) || utils.IsUploaded(absPath) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -79,22 +87,10 @@ func (ac *Config) HMRUpdateHandler(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	urlPaths := []string{"/" + strings.TrimPrefix(req.URL.Path, hmrUpdatePrefix), "/" + filepath.ToSlash(rootRelPath)}
-	if ac.hideDotfiles && (hasDotSegment(urlPaths[0]) || hasDotSegment(urlPaths[1])) {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	if ac.perm != nil {
-		for _, p := range urlPaths {
-			fileReq := *req
-			fileURL := *req.URL
-			fileURL.Path = p
-			fileURL.RawPath = ""
-			fileReq.URL = &fileURL
-			if ac.permissionRejected(w, &fileReq) {
-				ac.perm.DenyFunction()(w, req)
-				return
-			}
+	for _, urlpath := range []string{"/" + strings.TrimPrefix(req.URL.Path, hmrUpdatePrefix), "/" + filepath.ToSlash(rootRelPath)} {
+		if status := ac.accessStatus(w, req, urlpath); status != 0 {
+			ac.refuse(w, req, status)
+			return
 		}
 	}
 

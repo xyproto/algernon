@@ -143,3 +143,50 @@ func TestHMRUpdateHandlerRespectsPermissions(t *testing.T) {
 		t.Errorf("GET %spublic.js gave status %d: %s", hmrUpdatePrefix, w.Code, w.Body.String())
 	}
 }
+
+func TestHMRUpdateHandlerDomainMode(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"example.com/public.js":       "window.publicValue = 1;\n",
+		"example.com/admin/config.js": "window.adminSecret = 'hunter2';\n",
+		"other.org/admin/config.js":   "window.otherSecret = 'hunter3';\n",
+	} {
+		filename := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filename, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ac := &Config{
+		serverDirOrFilename: root,
+		serverAddDomain:     true,
+		perm:                &prefixPerm{rejectPrefixes: []string{"/admin"}},
+	}
+	for _, tt := range []struct {
+		host, path string
+		ok         bool
+	}{
+		{"example.com", "public.js", true},
+		{"example.com", "admin/config.js", false},
+		{"example.com", "Admin/config.js", false},
+		{"localhost", "example.com/admin/config.js", false},
+		{"example.com", "example.com/admin/config.js", false},
+		{"example.com", "../other.org/admin/config.js", false},
+		{".", "example.com/admin/config.js", false},
+		{"other.org", "admin/config.js", false},
+	} {
+		req := httptest.NewRequest("GET", hmrUpdatePrefix+tt.path, nil)
+		req.Host = tt.host
+		w := httptest.NewRecorder()
+		ac.HMRUpdateHandler(w, req)
+		body := w.Body.String()
+		if tt.ok && (w.Code != 200 || !strings.Contains(body, "publicValue")) {
+			t.Errorf("Host %s GET %s%s gave status %d: %s", tt.host, hmrUpdatePrefix, tt.path, w.Code, body)
+		}
+		if !tt.ok && (w.Code == 200 || strings.Contains(body, "Secret")) {
+			t.Errorf("Host %s GET %s%s gave status %d: %s", tt.host, hmrUpdatePrefix, tt.path, w.Code, body)
+		}
+	}
+}
