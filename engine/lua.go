@@ -218,8 +218,7 @@ func (ac *Config) RunLua(w http.ResponseWriter, req *http.Request, filename stri
 //
 // luaHandler is a flag that lets Lua functions like "handle" and "servedir" be available or not.
 func (ac *Config) RunConfiguration(filename string, mux *http.ServeMux, withHandlerFunctions bool) error {
-	// Retrieve a Lua state
-	L := ac.luapool.Borrow()
+	L := ac.luapool.New()
 
 	// Basic system functions, like log()
 	ac.LoadBasicSystemFunctions(L)
@@ -293,9 +292,6 @@ func (ac *Config) RunConfiguration(filename string, mux *http.ServeMux, withHand
 		// Logging and/or HTTP response is handled elsewhere
 		return err
 	}
-
-	// Only put the Lua state back if there were no errors
-	ac.luapool.Return(L)
 
 	// Populate a pool of Lua states dedicated to serving handle() requests,
 	// so that concurrent requests can execute on different states in parallel.
@@ -421,10 +417,25 @@ var gluamapperOption = gluamapper.Option{
 // and that only the first returned value will be accessible.
 // The Lua functions may take an optional number of arguments.
 func (ac *Config) LuaFunctionMap(w http.ResponseWriter, req *http.Request, luadata []byte, filename string) (template.FuncMap, error) {
-	// Retrieve a Lua state
-	L := ac.luapool.Borrow()
-	defer ac.luapool.Return(L)
+	L := ac.luapool.New()
+	funcs, err := ac.luaFunctionMap(w, req, luadata, filename, L)
+	if err != nil {
+		L.Close()
+	}
+	return funcs, err
+}
 
+func (ac *Config) pooledLuaFunctionMap(w http.ResponseWriter, req *http.Request, luadata []byte, filename string) (template.FuncMap, func(), error) {
+	L := ac.luapool.Borrow()
+	funcs, err := ac.luaFunctionMap(w, req, luadata, filename, L)
+	if err != nil {
+		L.Close()
+		return funcs, func() {}, err
+	}
+	return funcs, func() { ac.luapool.Return(L) }, nil
+}
+
+func (ac *Config) luaFunctionMap(w http.ResponseWriter, req *http.Request, luadata []byte, filename string, L *lua.LState) (template.FuncMap, error) {
 	// Prepare an empty map of functions (and variables)
 	funcs := make(template.FuncMap)
 
@@ -433,9 +444,6 @@ func (ac *Config) LuaFunctionMap(w http.ResponseWriter, req *http.Request, luada
 
 	// Run the script
 	if err := L.DoString(string(luadata)); err != nil {
-		// Close the Lua state
-		L.Close()
-
 		// Logging and/or HTTP response is handled elsewhere
 		return funcs, err
 	}
@@ -486,23 +494,19 @@ func (ac *Config) LuaFunctionMap(w http.ResponseWriter, req *http.Request, luada
 				// Register the function, with a variable number of string arguments
 				// Functions returning (string, error) are supported by html.template
 				funcs[functionName] = func(args ...string) (any, error) {
-					// Create a brand new Lua state
-					L2 := ac.luapool.New()
-					defer L2.Close()
-
-					// Set up a new Lua state with the current http.ResponseWriter and *http.Request
-					ac.LoadCommonFunctions(w, req, filename, L2, nil, nil)
+					base := L.GetTop()
+					defer L.SetTop(base)
 
 					// Push the Lua function to run
-					L2.Push(luaFunc)
+					L.Push(luaFunc)
 
 					// Push the given arguments
 					for _, arg := range args {
-						L2.Push(lua.LString(arg))
+						L.Push(lua.LString(arg))
 					}
 
 					// Run the Lua function
-					err := L2.PCall(len(args), lua.MultRet, nil)
+					err := L.PCall(len(args), lua.MultRet, nil)
 					if err != nil {
 						// If calling the function did not work out, return the infostring and error
 						return utils.Infostring(functionName, args), err
@@ -512,8 +516,8 @@ func (ac *Config) LuaFunctionMap(w http.ResponseWriter, req *http.Request, luada
 					var retval any
 
 					// Return the first of the returned arguments, as a string
-					if L2.GetTop() >= 1 {
-						lv := L2.Get(-1)
+					if L.GetTop() > base {
+						lv := L.Get(-1)
 						tbl, isTable := lv.(*lua.LTable)
 						switch {
 						case isTable:
@@ -524,14 +528,14 @@ func (ac *Config) LuaFunctionMap(w http.ResponseWriter, req *http.Request, luada
 							}
 						case lv.Type() == lua.LTString:
 							// lv is a Lua String
-							retstr := L2.ToString(1)
+							retstr := L.ToString(base + 1)
 							retval = retstr
 							if ac.debugMode && ac.verboseMode {
 								logrus.Infof("%s -> %q", utils.Infostring(functionName, args), retstr)
 							}
 						case lv.Type() == lua.LTNumber:
 							// lv is a Lua Number
-							retnum := L2.ToNumber(1)
+							retnum := L.ToNumber(base + 1)
 							retval = retnum
 							if ac.debugMode && ac.verboseMode {
 								logrus.Infof("%s -> %v", utils.Infostring(functionName, args), retnum)

@@ -382,12 +382,6 @@ func (ac *Config) MarkdownPage(w http.ResponseWriter, req *http.Request, mdConte
 		htmlbody = bytes.ReplaceAll(htmlbody, replaceWithTheme, []byte(theme))
 	}
 
-	// If the theme is a filename, create a custom theme where the file is imported from the CSS
-	if bytes.Contains(theme, []byte(".")) {
-		st := string(theme)
-		themes.NewTheme(st, []byte("@import url("+st+");"), themes.DefaultCustomCodeStyle)
-	}
-
 	var head strings.Builder
 
 	// If a favicon is specified, use that

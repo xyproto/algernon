@@ -68,13 +68,8 @@ func (ac *Config) PongoHandler(w http.ResponseWriter, req *http.Request, filenam
 	}
 
 	if ac.fs.Exists(luafilename) {
-		// Extract the function map from luaDataFilenname in a goroutine
-		errChan := make(chan error)
-		funcMapChan := make(chan template.FuncMap)
-
-		go ac.Lua2funcMap(w, req, filename, luafilename, ext, errChan, funcMapChan)
-		funcs := <-funcMapChan
-		err = <-errChan
+		funcs, release, err := ac.pooledLua2funcMap(w, req, filename, luafilename, ext)
+		defer release()
 
 		if err != nil {
 			if ac.debugMode {
@@ -134,6 +129,11 @@ func (ac *Config) FilePage(w http.ResponseWriter, req *http.Request, filename, l
 
 	if ac.quitAfterFirstRequest {
 		go ac.quitSoon("Quit after first request", defaultSoonDuration)
+	}
+
+	if utils.IsUploaded(filename) {
+		ac.serveUploadedFile(w, req, filename)
+		return
 	}
 
 	// Use the file extension for setting the mimetype
@@ -216,10 +216,12 @@ func (ac *Config) FilePage(w http.ResponseWriter, req *http.Request, filename, l
 		// Make functions from the given Lua data available
 		funcs := make(template.FuncMap)
 		// luablock can be empty if there was an error or if the file was empty
-		if luablock.HasData() {
+		if luablock.HasData() && !utils.IsUploaded(luafilename) {
 			// There was Lua code available. Now make the functions and
 			// variables available for the template.
-			funcs, err = ac.LuaFunctionMap(w, req, luablock.Bytes(), luafilename)
+			var release func()
+			funcs, release, err = ac.pooledLuaFunctionMap(w, req, luablock.Bytes(), luafilename)
+			defer release()
 			if err != nil {
 				if ac.debugMode {
 					// Use the Lua filename as the title
@@ -455,6 +457,20 @@ func (ac *Config) FilePage(w http.ResponseWriter, req *http.Request, filename, l
 
 	// TODO: Modify ac.fs to also cache .Size(), .Name() and .ModTime()
 
+	ac.serveFileData(w, req, filename, ext)
+}
+
+func (ac *Config) serveUploadedFile(w http.ResponseWriter, req *http.Request, filename string) {
+	ext := strings.ToLower(filepath.Ext(filename))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Add("Content-Security-Policy", "sandbox")
+	if ac.mimereader != nil {
+		ac.mimereader.SetHeader(w, ext)
+	}
+	ac.serveFileData(w, req, filename, ext)
+}
+
+func (ac *Config) serveFileData(w http.ResponseWriter, req *http.Request, filename, ext string) {
 	// Check the size of the file
 	f, err := os.Open(filename)
 	if err != nil {
@@ -586,6 +602,12 @@ func (ac *Config) RegisterHandlers(mux *http.ServeMux, handlePath, servedir stri
 			logrus.Warnf("Refusing to follow a symlink out of %s: %s", servedir, noslash)
 			w.WriteHeader(http.StatusNotFound)
 			ac.LogAccess(req, http.StatusNotFound, 0)
+			return
+		}
+		if status := ac.resolvedAccessStatus(w, req, servedir, noslash); status != 0 {
+			sc := sheepcounter.New(w)
+			ac.refuse(sc, req, status)
+			ac.LogAccess(req, status, sc.Counter())
 			return
 		}
 		hasdir := ac.fs.Exists(filename) && ac.fs.IsDir(filename)

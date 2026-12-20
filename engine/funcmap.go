@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sirupsen/logrus"
+	"github.com/xyproto/algernon/utils"
 	"github.com/xyproto/datablock"
 )
 
@@ -14,12 +15,22 @@ import (
 
 // Lua2funcMap runs in a Lua file and returns the functions as a template.FuncMap (or an error)
 func (ac *Config) Lua2funcMap(w http.ResponseWriter, req *http.Request, filename, luafilename, ext string, errChan chan error, funcMapChan chan template.FuncMap) {
-	funcs, err := ac.lua2funcMap(w, req, filename, luafilename, ext)
+	funcs, err := ac.lua2funcMap(w, req, filename, luafilename, ext, ac.LuaFunctionMap)
 	funcMapChan <- funcs
 	errChan <- err
 }
 
-func (ac *Config) lua2funcMap(w http.ResponseWriter, req *http.Request, filename, luafilename, ext string) (funcs template.FuncMap, err error) {
+func (ac *Config) pooledLua2funcMap(w http.ResponseWriter, req *http.Request, filename, luafilename, ext string) (template.FuncMap, func(), error) {
+	release := func() {}
+	funcs, err := ac.lua2funcMap(w, req, filename, luafilename, ext, func(w http.ResponseWriter, req *http.Request, luadata []byte, filename string) (template.FuncMap, error) {
+		funcs, r, err := ac.pooledLuaFunctionMap(w, req, luadata, filename)
+		release = r
+		return funcs, err
+	})
+	return funcs, release, err
+}
+
+func (ac *Config) lua2funcMap(w http.ResponseWriter, req *http.Request, filename, luafilename, ext string, luaFunctionMap func(http.ResponseWriter, *http.Request, []byte, string) (template.FuncMap, error)) (funcs template.FuncMap, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			funcs = make(template.FuncMap)
@@ -40,10 +51,10 @@ func (ac *Config) lua2funcMap(w http.ResponseWriter, req *http.Request, filename
 	}
 
 	// luablock can be empty if there was an error or if the file was empty
-	if luablock.HasData() {
+	if luablock.HasData() && !utils.IsUploaded(luafilename) {
 		// There was Lua code available. Now make the functions and
 		// variables available for the template.
-		funcs, err = ac.LuaFunctionMap(w, req, luablock.Bytes(), luafilename)
+		funcs, err = luaFunctionMap(w, req, luablock.Bytes(), luafilename)
 		if err != nil {
 			return funcs, err
 		}
