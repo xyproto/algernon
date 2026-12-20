@@ -52,8 +52,14 @@ func StyleHead(theme string) []byte {
 		buf.WriteString("<style>html { margin: 3em; }</style>")
 		buf.WriteString("<link rel=\"stylesheet\" href=\"" + theme + "\">")
 	} else {
+		registryMutex.RLock()
+		body, found := builtinThemes[theme]
+		registryMutex.RUnlock()
+		if !found && strings.Contains(theme, ".") {
+			body = []byte("@import url(" + theme + ");")
+		}
 		buf.WriteString("<style>")
-		buf.Write(builtinThemes[theme])
+		buf.Write(body)
 		buf.WriteString("</style>")
 	}
 	return buf.Bytes()

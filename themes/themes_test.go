@@ -1,7 +1,9 @@
 package themes
 
 import (
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -185,5 +187,25 @@ func TestNoPage(t *testing.T) {
 	}
 	if !strings.Contains(got, "Not found") {
 		t.Error("NoPage should contain 'Not found'")
+	}
+}
+
+func TestThemeRegistryConcurrency(t *testing.T) {
+	var wg sync.WaitGroup
+	for i := range 32 {
+		wg.Go(func() {
+			name := fmt.Sprintf("t%03d.css", i)
+			NewTheme(name, []byte("@import url("+name+");"), DefaultCustomCodeStyle)
+			StyleHead(name)
+			StyleHead(fmt.Sprintf("custom%03d.theme", i))
+			ThemeToCodeStyle(name)
+		})
+	}
+	wg.Wait()
+	if got := string(StyleHead("my.theme")); !strings.Contains(got, "@import url(my.theme);") {
+		t.Errorf("StyleHead(\"my.theme\") = %q", got)
+	}
+	if got := ThemeToCodeStyle("unregistered.css"); got != DefaultCustomCodeStyle {
+		t.Errorf("ThemeToCodeStyle = %q, want %q", got, DefaultCustomCodeStyle)
 	}
 }
