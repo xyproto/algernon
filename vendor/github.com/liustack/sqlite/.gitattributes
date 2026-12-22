@@ -1,3 +1,7 @@
 # Every checkout has LF line ends, also on Windows: the tests read
 # engine/flags.sh and compare generated files byte for byte.
 * text=auto eol=lf
+
+# The golden files of the shell hold what it writes byte for byte, the CR
+# LF line ends of csv among them.
+shell/testdata/*.golden -text

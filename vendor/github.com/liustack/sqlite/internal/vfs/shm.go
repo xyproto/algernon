@@ -242,7 +242,7 @@ func (f *File) ShmMap(n, size int, extend bool) (uintptr, int) {
 	}
 	want := (n + perMap) / perMap * perMap
 
-	// A region mapped already is found without the mutex (docs/busy-cores.md
+	// A region mapped already is found without the mutex (docs/performance/busy-cores.md
 	// section 7): connections ask for one each time they look up a frame in a
 	// part of the index they have not used yet. A read-only -shm (its DMS
 	// lock, its result) and a File that holds EXCLUSIVE (node.excl) go the

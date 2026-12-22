@@ -38,7 +38,7 @@ import (
 //
 // A connection whose init changed it, with an ATTACH or a PRAGMA that sets
 // something, no longer merges its writes with those of other connections,
-// as for any connection that changed itself (docs/group-commit.md).
+// as for any connection that changed itself (docs/how-it-works/group-commit.md).
 func WithInit(fn func(ctx context.Context, c InitConn) error) Option {
 	return Option{func(o *options) error {
 		switch {

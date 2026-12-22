@@ -5,3 +5,6 @@
 # Made by make gen and make check-*.
 /.build/
 /bench/results/
+
+# The release workflow builds into it.
+/dist/

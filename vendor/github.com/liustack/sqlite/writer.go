@@ -589,7 +589,7 @@ func (l *writeLock) release(c *conn) {
 	}
 	// The connections the writer kept out of the file try again now,
 	// beside the next writer: which of them runs first is the
-	// scheduler's choice (docs/busy-cores.md).
+	// scheduler's choice (docs/performance/busy-cores.md).
 	if l.gap != nil {
 		close(l.gap)
 		l.gap = nil

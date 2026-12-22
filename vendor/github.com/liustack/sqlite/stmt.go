@@ -846,4 +846,4 @@ func (r *rows) column(i int) (driver.Value, error) {
 	return nil, nil
 }
 
-func (r *rows) isTime(i int) bool { return r.s.isTime[i] }
+func (r *rows) isTime(i int) bool { return r.s.isTime[i] && !r.s.c.storedTime }

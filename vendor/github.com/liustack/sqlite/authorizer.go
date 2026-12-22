@@ -45,7 +45,7 @@ import (
 //
 // SQLite may ask about a statement more than once: it prepares a
 // statement again after a change of the schema, and the driver prepares
-// some statements twice. A statement the driver kept (docs/query-cache.md)
+// some statements twice. A statement the driver kept (docs/how-it-works/query-cache.md)
 // is not asked about again when it runs again. So it must give the same
 // answer for the same arguments for the life of the connector. It may run
 // on any connection of the connector, from several goroutines at once, and
@@ -129,7 +129,7 @@ func NeededByDriver(action AuthAction, arg3, arg4 string) bool {
 // connector. Register does not take it.
 //
 // The connections of a connector with an authorizer never merge their
-// writes with those of other connections (docs/group-commit.md): each
+// writes with those of other connections (docs/how-it-works/group-commit.md): each
 // write still waits its turn for the write lock of the file, and commits on
 // its own. Replication (package replica) goes on for the file, and the
 // queue (package queue) works on it, through a *sql.DB of the program
@@ -243,7 +243,7 @@ var driverStatements = []string{
 // schema: a database past them fails every statement of the connector.
 //
 // The connections of a connector with limits merge their writes with each
-// other as before (docs/group-commit.md), but for LimitVDBEOp: past it
+// other as before (docs/how-it-works/group-commit.md), but for LimitVDBEOp: past it
 // SQLite fails a statement as out of memory, which would fail the other
 // writes of its batch, so its connections never merge.
 func WithLimit(limit Limit, n int) Option {

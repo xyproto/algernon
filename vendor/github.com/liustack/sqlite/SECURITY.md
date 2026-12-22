@@ -14,4 +14,4 @@ Fixes land in the latest release (the newest `v0.1.x` tag of github.com/liustack
 
 ## What to keep in mind
 
-The engine is SQLite as released, unchanged: [docs/upstream.md](docs/upstream.md) says which release it is. A flaw in SQLite itself is fixed by SQLite, and the driver moves to that release. Report it here when this driver ships an affected release, or when the flaw is in what the driver adds: the Go host, the VFS, group commit, or the replicator, which signs requests to S3 with your credentials.
+The engine is SQLite as released, unchanged: [docs/reference/upstream.md](docs/reference/upstream.md) says which release it is. A flaw in SQLite itself is fixed by SQLite, and the driver moves to that release. Report it here when this driver ships an affected release, or when the flaw is in what the driver adds: the Go host, the VFS, group commit, or the replicator, which signs requests to S3 with your credentials.

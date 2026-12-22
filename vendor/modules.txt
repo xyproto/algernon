@@ -52,7 +52,7 @@ github.com/didip/tollbooth
 github.com/didip/tollbooth/errors
 github.com/didip/tollbooth/libstring
 github.com/didip/tollbooth/limiter
-# github.com/dlclark/regexp2/v2 v2.15.0
+# github.com/dlclark/regexp2/v2 v2.15.1
 ## explicit; go 1.25
 github.com/dlclark/regexp2/v2
 github.com/dlclark/regexp2/v2/helpers
@@ -143,7 +143,7 @@ github.com/golang-sql/civil
 # github.com/golang-sql/sqlexp v0.1.0
 ## explicit; go 1.16
 github.com/golang-sql/sqlexp
-# github.com/gomarkdown/markdown v0.0.0-20261220192338-9821ae84f0d4
+# github.com/gomarkdown/markdown v0.0.0-20261222115555-435843dd7e31
 ## explicit; go 1.22
 github.com/gomarkdown/markdown
 github.com/gomarkdown/markdown/ast
@@ -201,7 +201,7 @@ github.com/lib/pq/scram
 # github.com/libdns/libdns v1.1.1
 ## explicit; go 1.18
 github.com/libdns/libdns
-# github.com/liustack/sqlite v0.11.0
+# github.com/liustack/sqlite v0.12.1
 ## explicit; go 1.26.6
 github.com/liustack/sqlite
 github.com/liustack/sqlite/internal/csqlite
@@ -213,7 +213,7 @@ github.com/liustack/sqlite/internal/vfs
 # github.com/mattetti/filebuffer v1.0.1
 ## explicit
 github.com/mattetti/filebuffer
-# github.com/mattn/go-runewidth v0.0.33
+# github.com/mattn/go-runewidth v0.0.34
 ## explicit; go 1.23
 github.com/mattn/go-runewidth
 # github.com/mholt/acmez/v3 v3.1.7
@@ -267,7 +267,7 @@ github.com/pingcap/errors
 # github.com/pingcap/log v1.1.1-0.20260227082333-572e590d08f1
 ## explicit; go 1.25
 github.com/pingcap/log
-# github.com/pingcap/tidb/pkg/parser v0.0.0-20261219001445-41476dd45104
+# github.com/pingcap/tidb/pkg/parser v0.0.0-20261222134156-fe489783deb6
 ## explicit; go 1.27.3
 github.com/pingcap/tidb/pkg/parser/charset
 github.com/pingcap/tidb/pkg/parser/format

@@ -21,7 +21,7 @@ import (
 	"unicode/utf8"
 )
 
-// The counts per SQL text (TrackSQL, docs/sql-stats.md).
+// The counts per SQL text (TrackSQL, docs/reference/sql-stats.md).
 //
 // Each statement of the driver (stmt) that runs a counted call gets a
 // tracker, which only its connection writes, one call at a time: its counts
@@ -84,7 +84,7 @@ type SQLReport struct {
 }
 
 // SQLStat is what the calls of one SQL text on one database file did. See
-// docs/sql-stats.md for what each count means.
+// docs/reference/sql-stats.md for what each count means.
 type SQLStat struct {
 	// Path is the database file, "" for a database in memory.
 	Path string

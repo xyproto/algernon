@@ -110,7 +110,7 @@ type WriteStats struct {
 	LockWaitTime time.Duration
 	// Busy counts the calls that returned SQLITE_BUSY, "database is
 	// locked": a lock stayed held past the busy timeout, or SQLite gave up
-	// at once, as with a busy timeout of 0 (docs/database-is-locked.md).
+	// at once, as with a busy timeout of 0 (docs/guides/database-is-locked.md).
 	// Errors counts them too, under Other.
 	Busy int64
 }
@@ -158,7 +158,7 @@ type ErrorStats struct {
 
 // StatementStats counts the queries (QueryContext) and writes (ExecContext)
 // of the connections of a file, by whether their connection kept their
-// statement (docs/query-cache.md). The statements a program prepares itself
+// statement (docs/how-it-works/query-cache.md). The statements a program prepares itself
 // (Prepare) are not counted.
 type StatementStats struct {
 	// Hits counts those that found their statement kept by their

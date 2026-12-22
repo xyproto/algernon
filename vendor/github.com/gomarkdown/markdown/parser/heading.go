@@ -54,11 +54,6 @@ func (p *Parser) isPrefixHeading(data []byte) bool {
 	return true
 }
 
-// parseHeadingContent extracts the text range and optional {#id} for a heading
-// whose content starts at i and whose line ends just before the newline at end.
-// It returns the heading id ("" if none), the index where the heading text ends
-// (after trimming a trailing {#id} and any closing '#' markers and spaces), and
-// the number of bytes the whole heading line occupies.
 // findBraceID finds a {#id} in data[from:end]. It returns the index j of the
 // first "{#", or end-1 when there is none, and the index k of the first '}'
 // after j, or end when there is none.
@@ -70,15 +65,32 @@ func findBraceID(data []byte, from, end int) (j, k int) {
 	return j, k
 }
 
-func (p *Parser) parseHeadingContent(data []byte, i, end int) (id string, contentEnd, skip int) {
-	skip = end
+// isHeadingIDTrailer reports whether data, the part of a heading line after
+// a {#id}, contains only whitespace and closing '#' markers.
+func isHeadingIDTrailer(data []byte) bool {
+	for _, c := range data {
+		if !IsSpace(c) && c != '#' {
+			return false
+		}
+	}
+	return true
+}
+
+// parseHeadingContent extracts the text range and optional {#id} for a heading
+// whose content starts at i and whose line ends just before the newline at end.
+// It returns the heading id ("" if none) and the index where the heading text
+// ends (after trimming a trailing {#id} and any closing '#' markers and spaces).
+func (p *Parser) parseHeadingContent(data []byte, i, end int) (id string, contentEnd int) {
 	if p.extensions&HeadingIDs != 0 {
 		j, k := findBraceID(data, i, end)
-		// extract heading id iff found
-		if j < end && k < end {
+		// Extract the heading id only when the {#id} ends the heading,
+		// allowing trailing spaces and closing '#' markers after it.
+		// A {#...} followed by other text is part of the heading text;
+		// treating it as an id would drop the rest of the line from the
+		// heading and reparse it as a separate block.
+		if j < end && k < end && isHeadingIDTrailer(data[k+1:end]) {
 			id = string(data[j+2 : k])
 			end = j
-			skip = k + 1
 			end = textutil.BackChar(data, end, ' ')
 		}
 	}
@@ -90,7 +102,7 @@ func (p *Parser) parseHeadingContent(data []byte, i, end int) (id string, conten
 		end--
 	}
 	end = textutil.BackChar(data, end, ' ')
-	return id, end, skip
+	return id, end
 }
 
 // setHeadingID assigns block's id, auto-generating one from text when id is
@@ -113,16 +125,16 @@ func (p *Parser) prefixHeading(data []byte) int {
 	level := textutil.SkipCharN(data, 0, '#', 6)
 	i := textutil.SkipChar(data, level, ' ')
 	end := skipUntilChar(data, i, '\n')
-	id, end, skip := p.parseHeadingContent(data, i, end)
-	if end > i {
+	id, textEnd := p.parseHeadingContent(data, i, end)
+	if textEnd > i {
 		block := &ast.Heading{
-			Container: ast.Container{Content: data[i:end]},
+			Container: ast.Container{Content: data[i:textEnd]},
 			Level:     level,
 		}
-		p.setHeadingID(block, id, data[i:end])
+		p.setHeadingID(block, id, data[i:textEnd])
 		p.AddBlock(block)
 	}
-	return skip
+	return end
 }
 
 func (p *Parser) isPrefixSpecialHeading(data []byte) bool {
@@ -153,19 +165,19 @@ func (p *Parser) isPrefixSpecialHeading(data []byte) bool {
 func (p *Parser) prefixSpecialHeading(data []byte) int {
 	i := textutil.SkipChar(data, 2, ' ') // ".#" skipped
 	end := skipUntilChar(data, i, '\n')
-	id, end, skip := p.parseHeadingContent(data, i, end)
-	if end > i {
+	id, textEnd := p.parseHeadingContent(data, i, end)
+	if textEnd > i {
 		// Content only, same as other headings. Literal would be written again
 		// on top of the inlines parsed from Content.
 		block := &ast.Heading{
-			Container: ast.Container{Content: data[i:end]},
+			Container: ast.Container{Content: data[i:textEnd]},
 			IsSpecial: true,
 			Level:     1,
 		}
-		p.setHeadingID(block, id, data[i:end])
+		p.setHeadingID(block, id, data[i:textEnd])
 		p.AddBlock(block)
 	}
-	return skip
+	return end
 }
 
 func isUnderlinedHeading(data []byte) int {

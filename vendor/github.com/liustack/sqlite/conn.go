@@ -63,6 +63,9 @@ type conn struct {
 	writes      map[string]*stmt // writes of ExecContext, while the connection never changed itself (cache.go)
 	writeTick   uint64           // counts the runs of kept writes
 	writeBytes  int              // what the kept writes hold (stmt.size)
+	// storedTime says a DATE, DATETIME or TIMESTAMP column is given as SQLite
+	// stores it, not as a time.Time (extapi.StoredTime).
+	storedTime bool
 	// schemaChecks counts the times a failed prepare looked whether the
 	// schema of the connection was old (prepare), for the tests.
 	schemaChecks int

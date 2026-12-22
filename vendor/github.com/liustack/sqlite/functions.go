@@ -404,4 +404,40 @@ func init() {
 			return nil
 		}}
 	}
+	extapi.StoredTime = func(dc any) error {
+		c, ok := dc.(*conn)
+		if !ok {
+			return fmt.Errorf("sqlite: StoredTime: %T is not a connection of this driver", dc)
+		}
+		c.storedTime = true
+		return nil
+	}
+	extapi.ReadOnly = func(ds any) bool {
+		s, ok := ds.(*stmt)
+		return ok && s.readOnly
+	}
+	extapi.InTx = func(dc any) (bool, error) {
+		c, ok := dc.(*conn)
+		if !ok {
+			return false, fmt.Errorf("sqlite: InTx: %T is not a connection of this driver", dc)
+		}
+		return !c.c.AutoCommit(), nil
+	}
+	extapi.Begin = func(dc any) (string, error) {
+		c, ok := dc.(*conn)
+		if !ok {
+			return "", fmt.Errorf("sqlite: Begin: %T is not a connection of this driver", dc)
+		}
+		// As beginTx for a transaction that is not read-only.
+		if c.chosen {
+			on, err := c.c.QueryOnly()
+			if err != nil {
+				return "", err
+			}
+			if on {
+				return "BEGIN", nil
+			}
+		}
+		return c.begin, nil
+	}
 }
