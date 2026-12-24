@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -139,6 +140,13 @@ func (c *Client) GetRenewalInfo(ctx context.Context, leafCert *x509.Certificate)
 		return RenewalInfo{}, err
 	}
 
+	// The certificate ID is a path component, even when the directory
+	// advertises a renewalInfo URL with a query string (RFC 9773 §4.1).
+	endpoint, err := url.JoinPath(c.dir.RenewalInfo, certID)
+	if err != nil {
+		return RenewalInfo{}, fmt.Errorf("building ARI endpoint: %w", err)
+	}
+
 	const maxAttempts = 3
 
 	var ari RenewalInfo
@@ -154,7 +162,7 @@ func (c *Client) GetRenewalInfo(ctx context.Context, leafCert *x509.Certificate)
 			}
 		}
 
-		resp, err = c.httpReq(ctx, http.MethodGet, c.ariEndpoint(certID), nil, &ari)
+		resp, err = c.httpReq(ctx, http.MethodGet, endpoint, nil, &ari)
 		if err != nil {
 			if c.Logger != nil {
 				c.Logger.LogAttrs(ctx, slog.LevelWarn, "error getting ARI response",
@@ -245,15 +253,6 @@ func (c *Client) GetRenewalInfo(ctx context.Context, leafCert *x509.Certificate)
 	}
 
 	return ari, nil
-}
-
-// ariEndpoint returns the ARI endpoint URI for certificate with the
-// given ARI certificate ID, according to the configured CA's directory.
-func (c *Client) ariEndpoint(ariCertID string) string {
-	if c.dir.RenewalInfo == "" || ariCertID == "" {
-		return ""
-	}
-	return c.dir.RenewalInfo + "/" + ariCertID
 }
 
 // ARIUniqueIdentifier returns the unique identifier for the certificate

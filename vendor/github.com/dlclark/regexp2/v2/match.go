@@ -476,8 +476,8 @@ func (m *Match) groupValueAppendToBuf(groupnum int, buf *bytes.Buffer, input str
 
 func newGroup(name string, text *matchText, caps []int, capcount int) Group {
 	g := Group{}
-	g.text = text
 	if capcount > 0 {
+		g.text = text
 		setCaptureFields(&g.Capture, caps[(capcount-1)*2], caps[(capcount*2)-1])
 	}
 	g.Name = name

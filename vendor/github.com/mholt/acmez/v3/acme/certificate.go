@@ -24,6 +24,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
+
+	"golang.org/x/crypto/cryptobyte"
 )
 
 // Certificate represents a certificate chain, which we usually refer
@@ -43,6 +46,21 @@ type Certificate struct {
 	// It is excluded from JSON marshalling since the
 	// chain is usually stored in its own file.
 	ChainPEM []byte `json:"-"`
+
+	// TrustAnchorID is the binary trust anchor ID advertised for this
+	// chain (DER RELATIVE-OID contents, without tag or length).
+	TrustAnchorID []byte `json:"trust_anchor_id,omitempty"`
+
+	// TrustAnchorGroups contains the binary trust anchor ID patterns for
+	// this chain, without their length prefixes. These properties describe
+	// path selection, not evidence that the chain is trusted.
+	TrustAnchorGroups [][]byte `json:"trust_anchor_groups,omitempty"`
+
+	// OptionalAlternates lists additional chain URLs that may only become
+	// available later, e.g. landmark-relative Merkle Tree Certificates.
+	// Use [Client.GetCertificateChain] with the issuing account to fetch
+	// them separately, without delaying deployment of the initial chain.
+	OptionalAlternates []string `json:"optional_alternates,omitempty"`
 
 	// For convenience, the directory URL of the ACME CA that
 	// issued this certificate. This field is not part of the
@@ -64,8 +82,28 @@ type Certificate struct {
 	RenewalInfo *RenewalInfo `json:"renewal_info,omitempty"`
 }
 
-// GetCertificateChain downloads all available certificate chains originating from
-// the given certURL. This is to be done after an order is finalized.
+// CertificatePendingError indicates that the CA accepted a request for a
+// certificate but the chain is not yet available (HTTP 202).
+type CertificatePendingError struct {
+	URL string
+	// RetryAfter is the earliest suggested time to request the URL again.
+	// It is zero if the CA provided no usable Retry-After header.
+	RetryAfter time.Time
+}
+
+func (e *CertificatePendingError) Error() string {
+	return fmt.Sprintf("certificate at %s is not yet available", e.URL)
+}
+
+const (
+	pemChain               = "application/pem-certificate-chain"
+	pemChainWithProperties = "application/pem-certificate-chain-with-properties"
+)
+
+// GetCertificateChain downloads the chain at certURL and its ordinary
+// alternates after an order is finalized. Optional alternates are returned
+// as URLs only. Requesting one before it is available returns a
+// *[CertificatePendingError] without waiting or polling.
 //
 // "To download the issued certificate, the client simply sends a POST-
 // as-GET request to the certificate URL."
@@ -87,32 +125,41 @@ func (c *Client) GetCertificateChain(ctx context.Context, account Account, certU
 		// can't pool this buffer; bytes escape scope
 		buf := new(bytes.Buffer)
 
-		// TODO: set the Accept header? ("application/pem-certificate-chain") See end of §7.4.2
-		resp, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, certURL, nil, buf)
+		resp, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, certURL, nil, buf, pemChainWithProperties, pemChain)
+		// An optional alternate may not exist yet. Check the status before
+		// interpreting any response body (draft-ietf-plants-merkle-tree-certs §9).
+		if resp != nil && resp.StatusCode == http.StatusAccepted {
+			retry, _ := retryAfterTime(resp)
+			return resp, &CertificatePendingError{URL: certURL, RetryAfter: retry}
+		}
 		if err != nil {
 			return resp, err
-		}
-		contentType := parseMediaType(resp)
-
-		// extract the chain depending on Content-Type
-		var chainPEM []byte
-		switch contentType {
-		case "application/pem-certificate-chain":
-			chainPEM = buf.Bytes()
-		default:
-			return resp, fmt.Errorf("unrecognized Content-Type from server: %s", contentType)
 		}
 
 		certChain := Certificate{
 			URL:      certURL,
-			ChainPEM: chainPEM,
 			CA:       c.Directory,
 			Account:  account.Location,
+			ChainPEM: buf.Bytes(),
+		}
+		switch contentType := parseMediaType(resp); contentType {
+		case pemChain:
+		case pemChainWithProperties:
+			if err := certChain.parseProperties(); err != nil {
+				return resp, fmt.Errorf("certificate properties: %w", err)
+			}
+		default:
+			return resp, fmt.Errorf("unrecognized Content-Type from server: %s", contentType)
+		}
+		for _, link := range extractLinks(resp, "acme-optional-alternate") {
+			if u, err := resp.Request.URL.Parse(link); err == nil {
+				certChain.OptionalAlternates = append(certChain.OptionalAlternates, u.String())
+			}
 		}
 
 		// attach renewal information, if applicable (RFC 9773)
 		if c.dir.RenewalInfo != "" {
-			certDERBlock, _ := pem.Decode(chainPEM)
+			certDERBlock, _ := pem.Decode(certChain.ChainPEM)
 			if certDERBlock != nil && certDERBlock.Type == "CERTIFICATE" {
 				leafCert, err := x509.ParseCertificate(certDERBlock.Bytes)
 				if err != nil {
@@ -133,7 +180,11 @@ func (c *Client) GetCertificateChain(ctx context.Context, account Account, certU
 		// provide one or more "Link: rel="up"" header fields pointing to an
 		// issuer or issuers so that ACME clients can build a certificate chain
 		// as defined in TLS (see Section 4.4.2 of [RFC8446])." (end of §7.4.2)
-		allUp := extractLinks(resp, "up")
+		// A chain is already complete, even if the server also links to the issuer.
+		var allUp []string
+		if bytes.Count(certChain.ChainPEM, []byte("-----BEGIN CERTIFICATE-----")) < 2 {
+			allUp = extractLinks(resp, "up")
+		}
 		for _, upURL := range allUp {
 			upCerts, err := c.GetCertificateChain(ctx, account, upURL)
 			if err != nil {
@@ -176,6 +227,85 @@ func (c *Client) GetCertificateChain(ctx context.Context, account Account, certU
 	return chains, nil
 }
 
+// parseProperties separates the TLS CertificatePropertyList from the
+// certificate-only PEM consumed by callers and ARI (draft-ietf-tls-trust-anchor-ids §7).
+func (cert *Certificate) parseProperties() error {
+	// allow empty lines around certificates
+	const newlines = "\r\n"
+	block, rest := pem.Decode(cert.ChainPEM)
+	rest = bytes.TrimLeft(rest, newlines)
+	if block == nil || block.Type != "CERTIFICATE PROPERTIES" || len(block.Headers) != 0 ||
+		!bytes.HasPrefix(cert.ChainPEM, []byte("-----BEGIN CERTIFICATE PROPERTIES-----")) {
+		return fmt.Errorf("missing leading CERTIFICATE PROPERTIES block")
+	}
+	if len(rest) == 0 {
+		return fmt.Errorf("missing certificate after properties")
+	}
+	for chain := rest; len(chain) > 0; {
+		certBlock, tail := pem.Decode(chain)
+		if certBlock == nil || certBlock.Type != "CERTIFICATE" || len(certBlock.Headers) != 0 ||
+			!bytes.HasPrefix(chain, []byte("-----BEGIN CERTIFICATE-----")) {
+			return fmt.Errorf("expected certificate PEM after properties")
+		}
+		chain = bytes.TrimLeft(tail, newlines)
+	}
+	cert.ChainPEM = rest
+	raw := cryptobyte.String(block.Bytes)
+	var list cryptobyte.String
+	if !raw.ReadUint16LengthPrefixed(&list) || !raw.Empty() {
+		return fmt.Errorf("invalid property list length")
+	}
+	previous := -1
+	for !list.Empty() {
+		var typ uint16
+		var value cryptobyte.String
+		if !list.ReadUint16(&typ) || !list.ReadUint16LengthPrefixed(&value) {
+			return fmt.Errorf("truncated property")
+		}
+		if int(typ) <= previous {
+			return fmt.Errorf("property types must be strictly increasing")
+		}
+		previous = int(typ)
+		// Ignore unrecognized properties.
+		switch typ {
+		case 0: // trust_anchor_id
+			if !validTrustAnchorID(value) {
+				return fmt.Errorf("invalid trust anchor ID")
+			}
+			cert.TrustAnchorID = value
+		case 1: // trust_anchor_groups
+			var patterns cryptobyte.String
+			if !value.ReadUint16LengthPrefixed(&patterns) || !value.Empty() || patterns.Empty() {
+				return fmt.Errorf("invalid trust anchor group list")
+			}
+			for !patterns.Empty() {
+				var pattern cryptobyte.String
+				if !patterns.ReadUint8LengthPrefixed(&pattern) {
+					return fmt.Errorf("truncated trust anchor group pattern")
+				}
+				cert.TrustAnchorGroups = append(cert.TrustAnchorGroups, pattern)
+			}
+		}
+	}
+	return nil
+}
+
+// Trust anchor IDs are DER RELATIVE-OID contents. Check the base-128
+// component boundaries without imposing an integer size limit (§4).
+func validTrustAnchorID(id []byte) bool {
+	if len(id) == 0 || len(id) > 32 {
+		return false
+	}
+	start := true
+	for _, b := range id {
+		if start && b == 0x80 {
+			return false
+		}
+		start = b&0x80 == 0
+	}
+	return start
+}
+
 // RevokeCertificate revokes the given certificate. If the certificate key is not
 // provided, then the account key is used instead. See §7.6.
 func (c *Client) RevokeCertificate(ctx context.Context, account Account, cert *x509.Certificate, certKey crypto.Signer, reason int) error {
@@ -204,7 +334,8 @@ func (c *Client) RevokeCertificate(ctx context.Context, account Account, cert *x
 	// they can be signed with either an account key pair or the key pair in
 	// the certificate." §7.6
 	kid := ""
-	if certKey == account.PrivateKey {
+	// A signer may be non-comparable or wrap the same key in another instance.
+	if pub, ok := certKey.Public().(interface{ Equal(crypto.PublicKey) bool }); ok && account.PrivateKey != nil && pub.Equal(account.PrivateKey.Public()) {
 		kid = account.Location
 	}
 

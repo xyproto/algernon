@@ -23,9 +23,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,7 +42,7 @@ import (
 // body will have been drained and closed, so there is no need to close it again.
 // It automatically retries in the case of network, I/O, or badNonce errors.
 func (c *Client) httpPostJWS(ctx context.Context, privateKey crypto.Signer,
-	kid, endpoint string, input, output any) (*http.Response, error) {
+	kid, endpoint string, input, output any, accept ...string) (*http.Response, error) {
 
 	if err := c.provision(ctx); err != nil {
 		return nil, err
@@ -77,7 +79,7 @@ func (c *Client) httpPostJWS(ctx context.Context, privateKey crypto.Signer,
 			return nil, fmt.Errorf("encoding payload: %v", err)
 		}
 
-		resp, err = c.httpReq(ctx, http.MethodPost, endpoint, encodedPayload, output)
+		resp, err = c.httpReq(ctx, http.MethodPost, endpoint, encodedPayload, output, accept...)
 		if err == nil {
 			return resp, nil
 		}
@@ -129,7 +131,7 @@ func (c *Client) httpPostJWS(ctx context.Context, privateKey crypto.Signer,
 //
 // If there are any network or I/O errors, the request will be retried as safely and resiliently as
 // possible.
-func (c *Client) httpReq(ctx context.Context, method, endpoint string, joseJSONPayload []byte, output any) (*http.Response, error) {
+func (c *Client) httpReq(ctx context.Context, method, endpoint string, joseJSONPayload []byte, output any, accept ...string) (*http.Response, error) {
 	// even if the caller doesn't specify an output, we still use a
 	// buffer to store possible error response (we reset it later)
 	buf := bufPool.Get().(*bytes.Buffer)
@@ -159,6 +161,9 @@ func (c *Client) httpReq(ctx context.Context, method, endpoint string, joseJSONP
 		req, err = http.NewRequestWithContext(ctx, method, endpoint, body)
 		if err != nil {
 			return nil, fmt.Errorf("creating request: %w", err)
+		}
+		if len(accept) > 0 {
+			req.Header.Set("Accept", strings.Join(accept, ", "))
 		}
 		if len(joseJSONPayload) > 0 {
 			req.Header.Set("Content-Type", "application/jose+json")
@@ -353,7 +358,7 @@ func extractLinks(resp *http.Response, rel string) []string {
 			if len(m) != 3 {
 				continue
 			}
-			if m[2] == rel {
+			if slices.Contains(strings.Fields(strings.Trim(m[2], `"`)), rel) {
 				links = append(links, m[1])
 			}
 		}
@@ -406,6 +411,8 @@ func retryAfterTime(resp *http.Response) (time.Time, error) {
 	}
 	raSeconds, err := strconv.Atoi(raHeader)
 	if err == nil && raSeconds >= 0 {
+		// don't let a huge value overflow, which would result in a time in the past
+		raSeconds = int(min(int64(raSeconds), int64(math.MaxInt64/time.Second)))
 		return time.Now().Add(time.Duration(raSeconds) * time.Second), nil
 	}
 	return time.Parse(http.TimeFormat, raHeader)
@@ -417,4 +424,4 @@ var bufPool = sync.Pool{
 	},
 }
 
-var linkRegex = regexp.MustCompile(`<(.+?)>;\s*rel="(.+?)"`)
+var linkRegex = regexp.MustCompile(`<([^>]+)>;\s*rel=("[^"]+"|[^,;[:space:]]+)`)

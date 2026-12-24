@@ -77,6 +77,10 @@ type Parser struct {
 	// autolink callback needs for every URL it considers.
 	angles lastByteCache
 
+	// lastAnchor remembers the anchorRe match result for the last '<'
+	// checked by autoLink, so unclosed anchor tags are scanned once.
+	lastAnchor anchorCache
+
 	// nextGt and nextCommentEnd remember where the next '>' and "-->" lie,
 	// so a '<' that nothing closes does not scan to the end of the buffer.
 	nextGt         nextMatchCache

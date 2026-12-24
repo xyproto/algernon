@@ -15,6 +15,7 @@
 package acmez
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -23,9 +24,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
-	"encoding/pem"
 	"fmt"
-	"math/big"
 	"net"
 	"time"
 
@@ -33,9 +32,24 @@ import (
 	"golang.org/x/net/idna"
 )
 
-// TLSALPN01ChallengeCert creates a certificate that can be used for
-// handshakes while solving the tls-alpn-01 challenge. See RFC 8737 §3.
+// TLSALPN01ChallengeCert creates a self-signed certificate with a fresh
+// ECDSA P-384 key for the tls-alpn-01 challenge. See RFC 8737 §3.
 func TLSALPN01ChallengeCert(challenge acme.Challenge) (*tls.Certificate, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	return TLSALPN01ChallengeCertWithSigner(challenge, key)
+}
+
+// TLSALPN01ChallengeCertWithSigner is like [TLSALPN01ChallengeCert] but
+// uses signer for both the self-signed certificate and the TLS handshake.
+// Use a dedicated challenge key supported by both crypto/tls and the CA's
+// validator. For example, Go 1.27 and later support ML-DSA in TLS 1.3.
+func TLSALPN01ChallengeCertWithSigner(challenge acme.Challenge, signer crypto.Signer) (*tls.Certificate, error) {
+	if signer == nil {
+		return nil, fmt.Errorf("missing tls-alpn-01 signer")
+	}
 	dnsNames := []string{}
 	ipAddresses := []net.IP{}
 
@@ -64,22 +78,7 @@ func TLSALPN01ChallengeCert(challenge acme.Challenge) (*tls.Certificate, error) 
 		return nil, err
 	}
 
-	certKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	challengeKeyASN1, err := x509.MarshalECPrivateKey(certKey)
-	if err != nil {
-		return nil, err
-	}
-
-	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
-	serialNumber, err := rand.Int(rand.Reader, serialNumberLimit)
-	if err != nil {
-		return nil, err
-	}
 	template := x509.Certificate{
-		SerialNumber:          serialNumber,
 		Subject:               pkix.Name{CommonName: "ACME challenge"},
 		NotBefore:             time.Now(),
 		NotAfter:              time.Now().Add(24 * time.Hour * 365),
@@ -99,20 +98,20 @@ func TLSALPN01ChallengeCert(challenge acme.Challenge) (*tls.Certificate, error) 
 			},
 		},
 	}
-	challengeCertDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &certKey.PublicKey, certKey)
+	der, err := x509.CreateCertificate(rand.Reader, &template, &template, signer.Public(), signer)
+	if err != nil {
+		return nil, err
+	}
+	leaf, err := x509.ParseCertificate(der)
 	if err != nil {
 		return nil, err
 	}
 
-	challengeCertPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: challengeCertDER})
-	challengeKeyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: challengeKeyASN1})
-
-	cert, err := tls.X509KeyPair(challengeCertPEM, challengeKeyPEM)
-	if err != nil {
-		return nil, err
-	}
-
-	return &cert, nil
+	return &tls.Certificate{
+		Certificate: [][]byte{der},
+		PrivateKey:  signer,
+		Leaf:        leaf,
+	}, nil
 }
 
 // ACMETLS1Protocol is the ALPN value for the TLS-ALPN challenge

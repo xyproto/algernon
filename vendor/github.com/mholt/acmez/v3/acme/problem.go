@@ -55,6 +55,10 @@ type Problem struct {
 	// information if dereferenced. §3.1
 	Instance string `json:"instance,omitempty"`
 
+	// Algorithms lists the JWS algorithms the CA advertises in a
+	// badSignatureAlgorithm response (RFC 8555 §6.2).
+	Algorithms []string `json:"algorithms,omitempty"`
+
 	// "Sometimes a CA may need to return multiple errors in response to a
 	// request.  Additionally, the CA may need to attribute errors to
 	// specific identifiers.  For instance, a newOrder request may contain
@@ -97,6 +101,7 @@ func (p Problem) LogValue() slog.Value {
 		slog.String("title", p.Title),
 		slog.String("detail", p.Detail),
 		slog.String("instance", p.Instance),
+		slog.Any("algorithms", p.Algorithms),
 		slog.Any("subproblems", p.Subproblems),
 	)
 }

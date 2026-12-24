@@ -16,6 +16,7 @@ package acme
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -60,6 +61,10 @@ type Authorization struct {
 	// Wildcard domain names are described in Section 7.1.3.
 	Wildcard bool `json:"wildcard,omitempty"`
 
+	// SubdomainAuthAllowed indicates authorization for subordinate names
+	// under this identifier (RFC 9444 §4.1).
+	SubdomainAuthAllowed bool `json:"subdomainAuthAllowed,omitempty"`
+
 	// "The server allocates a new URL for this authorization and returns a
 	// 201 (Created) response with the authorization URL in the Location
 	// header field" §7.4.1
@@ -67,6 +72,36 @@ type Authorization struct {
 	// We transfer the value from the header to this field for storage and
 	// recall purposes.
 	Location string `json:"-"`
+}
+
+// Decode both spellings of the DNS-PERSIST issuer list on the wire.
+// A malformed offer must not prevent the use of other challenges.
+type authorizationResponse Authorization
+
+func (a *authorizationResponse) UnmarshalJSON(data []byte) error {
+	fields := struct {
+		*Authorization
+		Challenges []struct {
+			Challenge
+			Current json.RawMessage `json:"issuerDomainNames"`
+			Legacy  json.RawMessage `json:"issuer-domain-names"`
+		} `json:"challenges"`
+	}{Authorization: (*Authorization)(a)}
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	a.Challenges = make([]Challenge, len(fields.Challenges))
+	for i, ch := range fields.Challenges {
+		if ch.Current == nil {
+			ch.Current = ch.Legacy
+		}
+		ch.IssuerDomainNames = decodeIssuerNames(ch.Current)
+		ch.Identifier = a.Identifier
+		ch.Wildcard = a.Wildcard
+		ch.SubdomainAuthAllowed = a.SubdomainAuthAllowed
+		a.Challenges[i] = ch.Challenge
+	}
+	return nil
 }
 
 // IdentifierValue returns the Identifier.Value field, adjusted
@@ -80,16 +115,33 @@ func (authz Authorization) IdentifierValue() string {
 
 // fillChallengeFields populates extra fields in the challenge structs so that
 // challenges can be solved without needing a bunch of unnecessary extra state.
-func (authz *Authorization) fillChallengeFields(account Account) error {
-	accountThumbprint, err := jwkThumbprint(account.PrivateKey.Public())
-	if err != nil {
-		return fmt.Errorf("computing account JWK thumbprint: %v", err)
-	}
-	for i := 0; i < len(authz.Challenges); i++ {
-		authz.Challenges[i].Identifier = authz.Identifier
-		if authz.Challenges[i].KeyAuthorization == "" {
-			authz.Challenges[i].KeyAuthorization = authz.Challenges[i].Token + "." + accountThumbprint
+func (authz *Authorization) fillChallengeFields(account Account, meta *DirectoryMeta) error {
+	var accountThumbprint string
+	var rejected error
+	usable := authz.Challenges[:0]
+	for _, ch := range authz.Challenges {
+		if ch.Type == ChallengeTypeDNSPersist01 {
+			// This challenge has no token. Reject a malformed offer before
+			// presenting it, leaving the other challenge types available.
+			if err := ch.validateDNSPersistIssuers(meta); err != nil && authz.Status == StatusPending {
+				rejected = err
+				continue
+			}
+		} else if ch.KeyAuthorization == "" {
+			if accountThumbprint == "" {
+				var err error
+				accountThumbprint, err = account.Thumbprint()
+				if err != nil {
+					return fmt.Errorf("computing account JWK thumbprint: %w", err)
+				}
+			}
+			ch.KeyAuthorization = ch.Token + "." + accountThumbprint
 		}
+		usable = append(usable, ch)
+	}
+	authz.Challenges = usable
+	if len(usable) == 0 {
+		return rejected
 	}
 	return nil
 }
@@ -111,14 +163,14 @@ func (c *Client) NewAuthorization(ctx context.Context, account Account, id Ident
 	}
 
 	var authz Authorization
-	resp, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, c.dir.NewAuthz, id, &authz)
+	resp, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, c.dir.NewAuthz, id, (*authorizationResponse)(&authz))
 	if err != nil {
 		return authz, err
 	}
 
 	authz.Location = resp.Header.Get("Location")
 
-	err = authz.fillChallengeFields(account)
+	err = authz.fillChallengeFields(account, c.dir.Meta)
 	if err != nil {
 		return authz, err
 	}
@@ -145,14 +197,14 @@ func (c *Client) GetAuthorization(ctx context.Context, account Account, authzURL
 	}
 
 	var authz Authorization
-	_, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, authzURL, nil, &authz)
+	_, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, authzURL, nil, (*authorizationResponse)(&authz))
 	if err != nil {
 		return authz, err
 	}
 
 	authz.Location = authzURL
 
-	err = authz.fillChallengeFields(account)
+	err = authz.fillChallengeFields(account, c.dir.Meta)
 	if err != nil {
 		return authz, err
 	}
@@ -181,17 +233,31 @@ func (c *Client) PollAuthorization(ctx context.Context, account Account, authz A
 		}
 	}
 
-	for time.Since(start) < maxDuration {
+	for {
+		remaining := maxDuration - time.Since(start)
+		if remaining <= 0 {
+			break
+		}
+
+		if interval > remaining {
+			interval = remaining
+		}
+
 		select {
 		case <-time.After(interval):
 		case <-ctx.Done():
 			return authz, ctx.Err()
 		}
-
+		if time.Since(start) >= maxDuration {
+			break
+		}
 		// get the latest authz object
-		resp, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, authz.Location, nil, &authz)
+		resp, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, authz.Location, nil, (*authorizationResponse)(&authz))
 		if err != nil {
 			return authz, fmt.Errorf("checking authorization status: %w", err)
+		}
+		if err := authz.fillChallengeFields(account, c.dir.Meta); err != nil {
+			return authz, err
 		}
 		if finalized, err := authzIsFinalized(authz); finalized {
 			return authz, err
@@ -232,7 +298,7 @@ func (c *Client) DeactivateAuthorization(ctx context.Context, account Account, a
 	}{Status: "deactivated"}
 
 	var authz Authorization
-	_, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, authzURL, deactivate, &authz)
+	_, err := c.httpPostJWS(ctx, account.PrivateKey, account.Location, authzURL, deactivate, (*authorizationResponse)(&authz))
 	authz.Location = authzURL
 
 	return authz, err

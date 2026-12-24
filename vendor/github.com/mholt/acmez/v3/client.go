@@ -461,8 +461,8 @@ func (c *Client) initiateCurrentChallenge(ctx context.Context, authz *authzState
 		}
 	}
 
-	// for device-attest-01 challenges the client needs to present a payload
-	// that will be validated by the CA.
+	// Some challenges take a payload, e.g. a device attestation or
+	// the parent domain of a persistent DNS record.
 	if payloader, ok := authz.currentSolver.(Payloader); ok {
 		if c.Logger != nil {
 			c.Logger.Debug("getting payload from solver before continuing",
@@ -578,6 +578,12 @@ func (c *Client) pollAuthorization(ctx context.Context, account acme.Account, au
 
 			if c.countAvailableChallenges(authz) > 0 {
 				switch problem.Type {
+				case acme.ProblemTypeIncorrectResponse:
+					// A persistent record may have expired or become
+					// unusable after account key rollover.
+					if authz.currentChallenge.Type == acme.ChallengeTypeDNSPersist01 {
+						return retryableErr{err}
+					}
 				case acme.ProblemTypeConnection,
 					acme.ProblemTypeDNS,
 					acme.ProblemTypeServerInternal,
@@ -603,7 +609,7 @@ func (c *Client) pollAuthorization(ctx context.Context, account acme.Account, au
 func (c *Client) countAvailableChallenges(authz *authzState) int {
 	count := 0
 	for _, remainingChal := range authz.remainingChallenges {
-		if _, ok := c.ChallengeSolvers[remainingChal.Type]; ok {
+		if c.ChallengeSolvers[remainingChal.Type] != nil {
 			count++
 		}
 	}

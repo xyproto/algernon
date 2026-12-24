@@ -76,6 +76,7 @@ type Option struct {
 type options struct {
 	funcs      []function
 	collations []collation
+	tokenizers []tokenizer
 	modules    []module
 	// auth, limits (each the limit and its value) and defensive are the
 	// rules of WithAuthorizer, WithLimit and WithDefensive, and init the
@@ -347,9 +348,16 @@ func (o *options) setUp(c *csqlite.Conn) error {
 	return nil
 }
 
-// setUpSchema gives a connection the functions and collations of the
-// options, which an index, a CHECK or a generated column may need.
+// setUpSchema gives a connection the tokenizers, functions and collations
+// of the options, which a search table, an index, a CHECK or a generated
+// column may need. The tokenizers come first: FTS5 is reached through its
+// function fts5, which a function of the program could hide.
 func (o *options) setUpSchema(c *csqlite.Conn) error {
+	for _, t := range o.tokenizers {
+		if err := c.CreateTokenizer(t.name, t.make); err != nil {
+			return fmt.Errorf("sqlite: tokenizer %s: %w", t.name, err)
+		}
+	}
 	for _, f := range o.funcs {
 		var err error
 		switch {
@@ -411,6 +419,17 @@ func init() {
 		}
 		c.storedTime = true
 		return nil
+	}
+	extapi.NoAttach = func(dc any) error {
+		c, ok := dc.(*conn)
+		if !ok {
+			return fmt.Errorf("sqlite: NoAttach: %T is not a connection of this driver", dc)
+		}
+		n, err := c.c.SetLimit(int(LimitAttached), 0)
+		if err == nil && n != 0 {
+			err = fmt.Errorf("sqlite: NoAttach: SQLite kept a limit of %d attached databases", n)
+		}
+		return err
 	}
 	extapi.ReadOnly = func(ds any) bool {
 		s, ok := ds.(*stmt)

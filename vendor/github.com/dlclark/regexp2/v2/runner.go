@@ -687,6 +687,20 @@ func executeDefault(r *Runner) error {
 			r.advance(0)
 			continue
 
+		case syntax.ASCIIBoundary:
+			if !r.isASCIIBoundary(r.textPos()) {
+				break
+			}
+			r.advance(0)
+			continue
+
+		case syntax.NonASCIIBoundary:
+			if r.isASCIIBoundary(r.textPos()) {
+				break
+			}
+			r.advance(0)
+			continue
+
 		case syntax.Beginning:
 			if r.leftchars() > 0 {
 				break
@@ -2173,6 +2187,10 @@ func requiredLandmarkAnchorsHold(r *Runner, anchors []syntax.NodeType, pos int) 
 			ok = r.IsECMABoundaryWithOptions(pos, None)
 		case syntax.NtNonECMABoundary:
 			ok = !r.IsECMABoundaryWithOptions(pos, None)
+		case syntax.NtASCIIBoundary:
+			ok = r.isASCIIBoundary(pos)
+		case syntax.NtNonASCIIBoundary:
+			ok = !r.isASCIIBoundary(pos)
 		case syntax.NtBeginning:
 			ok = pos == 0
 		case syntax.NtStart:
@@ -2555,6 +2573,17 @@ func (r *Runner) IsECMABoundaryWithOptions(index int, options RegexOptions) bool
 	opts := syntax.RegexOptions(options)
 	return (index > 0 && syntax.IsECMAWordCharWithOptions(opts, r.Runtext[index-1])) !=
 		(index < r.Runtextend && syntax.IsECMAWordCharWithOptions(opts, r.Runtext[index]))
+}
+
+// isASCIIBoundary reports whether exactly one of the characters before and
+// after index is in [0-9A-Za-z_], the word characters of RE2 \b and \B.
+func (r *Runner) isASCIIBoundary(index int) bool {
+	return (index > 0 && isASCIIWordChar(r.Runtext[index-1])) !=
+		(index < r.Runtextend && isASCIIWordChar(r.Runtext[index]))
+}
+
+func isASCIIWordChar(ch rune) bool {
+	return 'a' <= ch && ch <= 'z' || 'A' <= ch && ch <= 'Z' || '0' <= ch && ch <= '9' || ch == '_'
 }
 
 // ecmaBoundaryOptions returns the options of the current \b or \B operator

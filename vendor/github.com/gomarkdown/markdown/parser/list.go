@@ -2,6 +2,7 @@ package parser
 
 import (
 	"bytes"
+	"strings"
 
 	"github.com/gomarkdown/markdown/ast"
 	"github.com/gomarkdown/markdown/internal/textutil"
@@ -99,6 +100,27 @@ func listTypeChanged(data []byte, flags ast.ListType, definitionItem bool) bool 
 		uliPrefix(data) > 0 && flags&(ast.ListTypeOrdered|ast.ListTypeDefinition) != 0
 }
 
+// stripColumns removes up to n columns of leading spaces and tabs from line. A
+// tab that goes past n keeps the rest of its columns as spaces, returned in pad.
+func stripColumns(line []byte, n int) (pad int, rest []byte) {
+	col, i := 0, 0
+	for i < len(line) && col < n {
+		switch line[i] {
+		case ' ':
+			col++
+		case '\t':
+			col += 4 - col%4
+		default:
+			return 0, line[i:]
+		}
+		i++
+	}
+	if col > n {
+		pad = col - n
+	}
+	return pad, line[i:]
+}
+
 // trackListFence updates marker and reports whether this line belongs to an
 // indented fence or starts an unindented fence that ends the list.
 func trackListFence(line []byte, indent int, marker *string) (verbatim, endList bool) {
@@ -165,6 +187,25 @@ func (p *Parser) listItem(data []byte, flags *ast.ListType) int {
 	// get working buffer
 	var raw bytes.Buffer
 
+	// track fenced code blocks inside list items so that lines within
+	// the fence are gathered verbatim (not misinterpreted as list items)
+	fenceMarker := ""
+	// the columns before the opening fence, which the lines inside it lose
+	fenceIndent := 0
+	// The item has a ~~~ fence before any sublist, so its content must be
+	// parsed as blocks even if the list is tight. Inline parsing turns only
+	// a ``` fence into code.
+	hasTildeFence := false
+	// an item can start with a fence, which then starts after the marker
+	if !isDefinitionList && p.extensions&FencedCode != 0 {
+		if _, marker := isFenceLine(data[line:i], nil, ""); marker != "" {
+			fenceMarker, fenceIndent = marker, line
+			hasTildeFence = marker[0] == '~'
+		}
+	}
+	// the column where the content of the item starts
+	contentIndent := min(line, 4)
+
 	// put the first line into the working buffer
 	raw.Write(data[line:i])
 	line = i
@@ -172,9 +213,6 @@ func (p *Parser) listItem(data []byte, flags *ast.ListType) int {
 	// process the following lines
 	containsBlankLine := false
 	sublist := 0
-	// track fenced code blocks inside list items so that lines within
-	// the fence are gathered verbatim (not misinterpreted as list items)
-	fenceMarker := ""
 
 gatherlines:
 	for line < len(data) {
@@ -191,6 +229,7 @@ gatherlines:
 
 		chunk := data[line+indentIndex : i]
 
+		opensFence := false
 		if !isDefinitionList && p.extensions&FencedCode != 0 {
 			verbatim, endList := trackListFence(chunk, indent, &fenceMarker)
 			if endList {
@@ -202,9 +241,22 @@ gatherlines:
 					containsBlankLine = false
 					raw.WriteByte('\n')
 				}
+				// the lines in the fence lose only the columns before it. So
+				// does the closing line, unless that leaves it indented too
+				// much to close the fence.
+				pad, rest := stripColumns(data[line:i], fenceIndent)
+				if fenceMarker != "" || pad+textutil.SkipChar(rest, 0, ' ') <= 3 {
+					raw.WriteString(strings.Repeat(" ", pad))
+					chunk = rest
+				}
 				raw.Write(chunk)
 				line = i
 				continue
+			}
+			fenceIndent = indent
+			opensFence = fenceMarker != ""
+			if opensFence && sublist == 0 && fenceMarker[0] == '~' {
+				hasTildeFence = true
 			}
 		}
 
@@ -214,11 +266,14 @@ gatherlines:
 		// is this a nested list item?
 		case (uliPrefix(chunk) > 0 && !isHRule(chunk)) || oliPrefix(chunk) > 0 || definitionItem:
 
+			// the columns before chunk
+			chunkIndent := indent
 			// if indent is 4 or more spaces on unordered or ordered lists
 			// we need to add leadingWhiteSpaces + 1 spaces in the beginning of the chunk
 			if indentIndex >= 4 && !definitionItem {
 				leadingWhiteSpaces := textutil.SkipChar(chunk, 0, ' ')
-				chunk = data[line+indentIndex-(leadingWhiteSpaces+1) : i]
+				chunkIndent = indentIndex - (leadingWhiteSpaces + 1)
+				chunk = data[line+chunkIndent : i]
 			}
 
 			// to be a nested list, it must be indented more
@@ -236,6 +291,19 @@ gatherlines:
 
 			if containsBlankLine {
 				*flags |= ast.ListItemContainsBlock
+			}
+
+			// A nested item can start with a fence. Its lines must then lose
+			// only the columns that its first line loses, as the nested item
+			// needs them at its content column.
+			if !isDefinitionList && !definitionItem && p.extensions&FencedCode != 0 {
+				prefix := uliPrefix(chunk)
+				if prefix == 0 {
+					prefix = oliPrefix(chunk)
+				}
+				if _, marker := isFenceLine(chunk[prefix:], nil, ""); marker != "" {
+					fenceMarker, fenceIndent = marker, chunkIndent
+				}
 			}
 
 			// is this the first item in the nested list?
@@ -261,6 +329,12 @@ gatherlines:
 		case quotePrefix(chunk) > 0 && indent < 4:
 			*flags |= ast.ListItemEndOfList
 			break gatherlines
+
+		// a fence after an empty line is part of this item if it is
+		// indented to its content
+		case containsBlankLine && opensFence && indent >= contentIndent:
+			raw.WriteByte('\n')
+			*flags |= ast.ListItemContainsBlock
 
 		// anything following an empty line is only part
 		// of this item if it is indented 4 spaces
@@ -313,7 +387,7 @@ gatherlines:
 	p.AddBlock(listItem)
 
 	// render the contents of the list item
-	if *flags&ast.ListItemContainsBlock != 0 && *flags&ast.ListTypeTerm == 0 {
+	if (*flags&ast.ListItemContainsBlock != 0 || hasTildeFence) && *flags&ast.ListTypeTerm == 0 {
 		p.Block(rawBytes[:itemEnd])
 	} else {
 		para := &ast.Paragraph{Container: ast.Container{Content: rawBytes[:itemEnd]}}

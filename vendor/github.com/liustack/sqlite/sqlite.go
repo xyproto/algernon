@@ -180,6 +180,7 @@ type Connector struct {
 // Register gave, then opts.
 func NewConnector(dsn string, opts ...Option) (*Connector, error) {
 	c := &Connector{begin: "BEGIN IMMEDIATE", chosen: true, wal: true, walLimit: defaultWALLimit}
+	c.queues.OnClose = c.onClose
 	o, setKey, err := applyOptions(opts)
 	if err != nil {
 		return nil, err
@@ -731,8 +732,9 @@ func pragmaInt(c *csqlite.Conn, name string) (int64, error) {
 }
 
 // Close runs what package replica set to run as the database closes, as it
-// ends replication: database/sql calls it from DB.Close, once the
-// connections that are not in use are closed.
+// ends replication, and package queue, as it ends a round of cleanup:
+// database/sql calls it from DB.Close, once the connections that are not in
+// use are closed.
 func (c *Connector) Close() error {
 	c.closeMu.Lock()
 	fs := c.closers

@@ -30,6 +30,14 @@ func isFenceLine(data []byte, syntax *string, oldmarker string) (end int, marker
 
 	// if we just read the beginning marker, read the syntax
 	if oldmarker == "" {
+		// A run of as many backticks later on the line closes a code span
+		// that the marker opens. A shorter run is part of the info string,
+		// as in ``` a`b, which CommonMark doesn't allow but which was a
+		// fence before.
+		if c == '`' && closesCodeSpanOnLine(data, i, size) {
+			return 0, ""
+		}
+
 		i = textutil.SkipChar(data, i, ' ')
 		if i >= len(data) {
 			return i, marker
@@ -54,6 +62,20 @@ func isFenceLine(data []byte, syntax *string, oldmarker string) (end int, marker
 		return 0, ""
 	}
 	return i + 1, marker // Take newline into account.
+}
+
+// closesCodeSpanOnLine reports whether a run of at least n backticks is in
+// the line that data[i:] starts.
+func closesCodeSpanOnLine(data []byte, i, n int) bool {
+	run := 0
+	for ; i < len(data) && data[i] != '\n'; i++ {
+		if data[i] != '`' {
+			run = 0
+		} else if run++; run >= n {
+			return true
+		}
+	}
+	return false
 }
 
 func syntaxRange(data []byte, iout *int) (int, int) {

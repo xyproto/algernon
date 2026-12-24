@@ -35,9 +35,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+
+	"golang.org/x/crypto/cryptobyte"
+	"golang.org/x/crypto/cryptobyte/asn1"
 )
 
-var errUnsupportedKey = fmt.Errorf("unknown key type; only RSA and ECDSA are supported")
+var errUnsupportedKey = fmt.Errorf("unsupported ACME signing key")
 
 // keyID is the account identity provided by a CA during registration.
 type keyID string
@@ -84,12 +87,13 @@ func jwsEncodeEAB(accountKey crypto.PublicKey, hmacKey []byte, kid keyID, url st
 //
 // If nonce is empty, it will not be encoded into the header.
 func jwsEncodeJSON(claimset any, key crypto.Signer, kid keyID, nonce, url string) ([]byte, error) {
-	alg, sha := jwsHasher(key.Public())
-	if alg == "" || !sha.Available() {
+	pub := key.Public()
+	alg, hash := jwsHasher(pub)
+	if alg == "" {
 		return nil, errUnsupportedKey
 	}
 
-	phead, err := jwsHead(alg, nonce, url, kid, key)
+	phead, err := jwsHead(alg, nonce, url, kid, pub)
 	if err != nil {
 		return nil, err
 	}
@@ -103,20 +107,23 @@ func jwsEncodeJSON(claimset any, key crypto.Signer, kid keyID, nonce, url string
 		payload = base64.RawURLEncoding.EncodeToString(cs)
 	}
 
-	payloadToSign := []byte(phead + "." + payload)
-	hash := sha.New()
-	_, _ = hash.Write(payloadToSign)
-	digest := hash.Sum(nil)
-
-	sig, err := jwsSign(key, sha, digest)
+	// A zero hash signs the complete JWS signing input, as required for
+	// ML-DSA with an empty context (RFC 9964 §5).
+	sig, err := crypto.SignMessage(key, rand.Reader, []byte(phead+"."+payload), hash)
 	if err != nil {
 		return nil, err
+	}
+	if ec, ok := pub.(*ecdsa.PublicKey); ok {
+		sig, err = ecdsaJWSSignature(ec, sig)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return jwsFinal(sig, phead, payload)
 }
 
-// jwkEncode encodes public part of an RSA or ECDSA key into a JWK.
+// jwkEncode encodes a public key into a JWK.
 // The result is also suitable for creating a JWK thumbprint.
 // https://tools.ietf.org/html/rfc7517
 func jwkEncode(pub crypto.PublicKey) (string, error) {
@@ -154,16 +161,21 @@ func jwkEncode(pub crypto.PublicKey) (string, error) {
 			base64.RawURLEncoding.EncodeToString(y),
 		), nil
 	}
+	if alg, key := mlDSAKey(pub); alg != "" {
+		// RFC 9964 §6 includes alg in the canonical AKP thumbprint.
+		return fmt.Sprintf(`{"alg":"%s","kty":"AKP","pub":"%s"}`,
+			alg, base64.RawURLEncoding.EncodeToString(key.Bytes())), nil
+	}
 	return "", errUnsupportedKey
 }
 
 // jwsHead constructs the protected JWS header for the given fields.
 // Since jwk and kid are mutually-exclusive, the jwk will be encoded
 // only if kid is empty. If nonce is empty, it will not be encoded.
-func jwsHead(alg, nonce, url string, kid keyID, key crypto.Signer) (string, error) {
+func jwsHead(alg, nonce, url string, kid keyID, pub crypto.PublicKey) (string, error) {
 	phead := fmt.Sprintf(`{"alg":%q`, alg)
 	if kid == noKeyID {
-		jwk, err := jwkEncode(key.Public())
+		jwk, err := jwkEncode(pub)
 		if err != nil {
 			return "", err
 		}
@@ -197,37 +209,26 @@ func jwsFinal(sig []byte, phead, payload string) ([]byte, error) {
 	return result, nil
 }
 
-// jwsSign signs the digest using the given key.
-// The hash is unused for ECDSA keys.
-//
-// Note: non-stdlib crypto.Signer implementations are expected to return
-// the signature in the format as specified in RFC7518.
-// See https://tools.ietf.org/html/rfc7518 for more details.
-func jwsSign(key crypto.Signer, hash crypto.Hash, digest []byte) ([]byte, error) {
-	if key, ok := key.(*ecdsa.PrivateKey); ok {
-		// The key.Sign method of ecdsa returns ASN1-encoded signature.
-		// So, we use the package Sign function instead
-		// to get R and S values directly and format the result accordingly.
-		r, s, err := ecdsa.Sign(rand.Reader, key, digest)
-		if err != nil {
-			return nil, err
-		}
-		rb, sb := r.Bytes(), s.Bytes()
-		size := key.Params().BitSize / 8
-		if size%8 > 0 {
-			size++
-		}
-		sig := make([]byte, size*2)
-		copy(sig[size-len(rb):], rb)
-		copy(sig[size*2-len(sb):], sb)
-		return sig, nil
+// ecdsaJWSSignature converts ECDSA signatures from the DER encoding specified by
+// crypto.Signer to the fixed-width R || S encoding of RFC 7518 §3.4.
+func ecdsaJWSSignature(pub *ecdsa.PublicKey, sig []byte) ([]byte, error) {
+	var r, s big.Int
+	var seq cryptobyte.String
+	der := cryptobyte.String(sig)
+	if !der.ReadASN1(&seq, asn1.SEQUENCE) || !der.Empty() ||
+		!seq.ReadASN1Integer(&r) || !seq.ReadASN1Integer(&s) || !seq.Empty() ||
+		r.Sign() <= 0 || s.Sign() <= 0 || r.Cmp(pub.Params().N) >= 0 || s.Cmp(pub.Params().N) >= 0 {
+		return nil, fmt.Errorf("invalid DER-encoded ECDSA signature from crypto.Signer")
 	}
-	return key.Sign(rand.Reader, digest, hash)
+	size := (pub.Params().BitSize + 7) / 8
+	raw := make([]byte, 2*size)
+	r.FillBytes(raw[:size])
+	s.FillBytes(raw[size:])
+	return raw, nil
 }
 
-// jwsHasher indicates suitable JWS algorithm name and a hash function
-// to use for signing a digest with the provided key.
-// It returns ("", 0) if the key is not supported.
+// jwsHasher returns the JWS algorithm and hash for crypto.SignMessage.
+// An empty algorithm indicates an unsupported key.
 func jwsHasher(pub crypto.PublicKey) (string, crypto.Hash) {
 	switch pub := pub.(type) {
 	case *rsa.PublicKey:
@@ -242,7 +243,8 @@ func jwsHasher(pub crypto.PublicKey) (string, crypto.Hash) {
 			return "ES512", crypto.SHA512
 		}
 	}
-	return "", 0
+	alg, _ := mlDSAKey(pub)
+	return alg, 0
 }
 
 // jwkThumbprint creates a JWK thumbprint out of pub

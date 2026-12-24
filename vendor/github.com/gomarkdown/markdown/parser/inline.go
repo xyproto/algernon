@@ -33,17 +33,20 @@ func (p *Parser) Inline(currBlock ast.Node, data []byte) {
 	prevParens := p.parens
 	prevLinkStops := p.linkStops
 	prevPlainParens := p.plainParens
+	prevLastAnchor := p.lastAnchor
 	p.brackets = bracketTable{data: data}
 	p.citationBrackets = delimiterTable{data: data, open: '[', close: ']', escapePrevious: true}
 	p.parens = delimiterTable{data: data, open: '(', close: ')', honorEscapes: true}
 	p.linkStops = byteIndex{data: data, chars: "'\")", honorEscapes: true}
 	p.plainParens = delimiterTable{data: data, open: '(', close: ')'}
+	p.lastAnchor = anchorCache{}
 	defer func() {
 		p.brackets = prevBrackets
 		p.citationBrackets = prevCitationBrackets
 		p.parens = prevParens
 		p.linkStops = prevLinkStops
 		p.plainParens = prevPlainParens
+		p.lastAnchor = prevLastAnchor
 		p.nesting--
 	}()
 	beg, end := 0, 0
@@ -87,6 +90,7 @@ func (p *Parser) resetInlineCaches() {
 	p.codeSpans.buf = bufferID{}
 	p.spaces.buf = bufferID{}
 	p.angles.buf = bufferID{}
+	p.lastAnchor.buf = bufferID{}
 	p.nextGt.buf = bufferID{}
 	p.nextCommentEnd.buf = bufferID{}
 }

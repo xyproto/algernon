@@ -2,6 +2,28 @@
 
 What changed in each release, for the people who use the driver. Upgrade with `go get github.com/liustack/sqlite@latest`.
 
+## v0.15.0 (2026-12-24)
+
+- **Chinese full-text search that finds by word, like jieba: `tokenize='chinese1'` and package `chinese`.** With `multilingual1` a search for 布什 also finds 他宣布什么时候出发. The new tokenizer `chinese1` cuts Chinese into words with the dictionary of jieba, as jieba cuts them, so the rows about 布什 come first, and the rows that only have the two characters come last with their own `Match`, `search.Characters`. Import `github.com/liustack/sqlite/chinese` for the dictionary (2.9 MB in the program), add the words it does not have with `chinese.Words`, and make a table again with `chinese.Rebuild`, which is also how a table of `multilingual1` becomes one of `chinese1`. The dictionary is Chinese only, and from 2014. The `sqlite` command has it. See [docs/guides/full-text-search.md](docs/guides/full-text-search.md#chinese-word-segmentation-with-a-dictionary).
+- **Write your own FTS5 tokenizer in Go: `sqlite.WithTokenizer` ([#3](https://github.com/liustack/sqlite/issues/3)).** A table made with `tokenize='name'` is cut by your Go code, and `snippet()` and `highlight()` mark the original text. The driver checks where each token stands, and fails and undoes the statement when the tokenizer returns an error or panics. It promises nothing else about your tokenizer: one that gives other tokens for the same text, waits, or fails on a text it took before can break the index or stop every write, and the guide lists what it must keep. Thanks to @dwisiswant0. See [docs/guides/full-text-search.md](docs/guides/full-text-search.md#write-your-own-fts5-tokenizer-in-go).
+- **`search.Expr` and `search.Snippet` take the tokenizer of the table first and return an error.** `search.Expr(text)` is now `search.Expr("multilingual1", text)`, and `search.Snippet(text, query, size)` is `search.Snippet("multilingual1", text, query, size)`. `search.Find` now reads the tokenizer from the option `tokenize` of the table, where it looked for the name anywhere in the statement.
+- **A search that fails in the tokenizer no longer ends the transaction it is in, and a merged write that fails there no longer costs its connection.** A failure in the tokenizer of a search table, such as a table made by a newer version of the driver, was reported to SQLite as out of memory, which rolls back the whole transaction. A statement that writes nothing, and a write merged with others, now fail alone with the reason.
+
+## v0.14.0 (2026-12-23)
+
+- **Search your app's text in Chinese, Japanese, Korean, Thai and languages with spaces, best match first, with nothing to install: `tokenize='multilingual1'` and `search.Find`.** Every connection has the FTS5 tokenizer `multilingual1`, which cuts text without spaces into every two characters and the rest into words, and takes upper and lower case, accents, Traditional and Simplified Chinese and full and half width as the same. Package `search` turns what a person typed into rows of the table, best first, with `Snippet` to mark the hits and `Expr` for SQL of your own. A table made with it can be used only through this driver. See [docs/guides/full-text-search.md](docs/guides/full-text-search.md).
+
+## v0.13.1 (2026-12-23)
+
+- **The `sqlite` command of v0.13 is on GitHub Releases, built for linux, macOS and Windows on amd64 and arm64.** The build of v0.13.0 found no machine to run on.
+- **`db.Close()` now ends the background cleanup of `queue` and `cdc` before it returns.** A round of cleanup that ran at that moment went on and could open the database again, so a program that then deleted or moved the file found a new `-shm` or `-wal` beside it, and a Go test that uses `t.TempDir()` failed now and then with "directory not empty".
+
+## v0.13.0 (2026-12-22)
+
+- **Open the database of your server from another machine, over the connection and the login your program already has: `shell.NewTerminal(conn)` and `shell.WithoutFiles(ctx)`.** `NewTerminal` turns any connection that carries bytes both ways (a WebSocket as a stream, an SSH channel, a socket) into a terminal for `shell.Run`, with the prompt, line editing, a history and Ctrl-C. A connection that ends stops its statement and rolls back its open transaction. A session with `WithoutFiles` opens no file but the database: `.read`, `.output` and `.once` with a file, `ATTACH`, `VACUUM` and `VACUUM INTO` fail. See [docs/guides/shell.md](docs/guides/shell.md#open-it-from-another-machine).
+- **SQL pasted into the `sqlite` command arrives whole.** In v0.12 a session on a terminal dropped tabs and everything after the first 4096 characters of a line without a word, so a long `INSERT` could store less than was pasted. If you pasted long lines or text with tabs into it, check what was stored. Scripts and piped input were not affected.
+- **The `sqlite` command and `shell.Run` never run part of a statement.** A statement with a NUL character in it ran up to that character, and one whose input failed halfway ran the lines read so far, so a `DELETE` could run without its `WHERE`. So did one left half typed when the terminal window was closed, or at Ctrl-D. None of them runs now, and the shell says so.
+
 ## v0.12.1 (2026-12-22)
 
 - **The `sqlite` command of v0.12.0 is on GitHub Releases, built for linux, macOS and Windows on amd64 and arm64, with the macOS builds signed and notarized.** The build of v0.12.0 stopped before it was published. Nothing else changed.

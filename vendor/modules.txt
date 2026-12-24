@@ -52,7 +52,7 @@ github.com/didip/tollbooth
 github.com/didip/tollbooth/errors
 github.com/didip/tollbooth/libstring
 github.com/didip/tollbooth/limiter
-# github.com/dlclark/regexp2/v2 v2.15.1
+# github.com/dlclark/regexp2/v2 v2.16.1
 ## explicit; go 1.25
 github.com/dlclark/regexp2/v2
 github.com/dlclark/regexp2/v2/helpers
@@ -143,7 +143,7 @@ github.com/golang-sql/civil
 # github.com/golang-sql/sqlexp v0.1.0
 ## explicit; go 1.16
 github.com/golang-sql/sqlexp
-# github.com/gomarkdown/markdown v0.0.0-20261222115555-435843dd7e31
+# github.com/gomarkdown/markdown v0.0.0-20261224002353-297190593a16
 ## explicit; go 1.22
 github.com/gomarkdown/markdown
 github.com/gomarkdown/markdown/ast
@@ -201,22 +201,25 @@ github.com/lib/pq/scram
 # github.com/libdns/libdns v1.1.1
 ## explicit; go 1.18
 github.com/libdns/libdns
-# github.com/liustack/sqlite v0.12.1
+# github.com/liustack/sqlite v0.15.0
 ## explicit; go 1.26.6
 github.com/liustack/sqlite
+github.com/liustack/sqlite/internal/chinese
 github.com/liustack/sqlite/internal/csqlite
 github.com/liustack/sqlite/internal/extapi
 github.com/liustack/sqlite/internal/goversion
+github.com/liustack/sqlite/internal/multilingual
 github.com/liustack/sqlite/internal/queuehook
 github.com/liustack/sqlite/internal/replhook
 github.com/liustack/sqlite/internal/vfs
+github.com/liustack/sqlite/internal/words
 # github.com/mattetti/filebuffer v1.0.1
 ## explicit
 github.com/mattetti/filebuffer
 # github.com/mattn/go-runewidth v0.0.34
 ## explicit; go 1.23
 github.com/mattn/go-runewidth
-# github.com/mholt/acmez/v3 v3.1.7
+# github.com/mholt/acmez/v3 v3.2.0
 ## explicit; go 1.26.0
 github.com/mholt/acmez/v3
 github.com/mholt/acmez/v3/acme
@@ -267,7 +270,7 @@ github.com/pingcap/errors
 # github.com/pingcap/log v1.1.1-0.20260227082333-572e590d08f1
 ## explicit; go 1.25
 github.com/pingcap/log
-# github.com/pingcap/tidb/pkg/parser v0.0.0-20261222134156-fe489783deb6
+# github.com/pingcap/tidb/pkg/parser v0.0.0-20261224074927-3bd81a5679dd
 ## explicit; go 1.27.3
 github.com/pingcap/tidb/pkg/parser/charset
 github.com/pingcap/tidb/pkg/parser/format
@@ -512,6 +515,7 @@ golang.org/x/net/internal/iana
 golang.org/x/net/internal/socket
 golang.org/x/net/ipv4
 golang.org/x/net/ipv6
+golang.org/x/net/publicsuffix
 # golang.org/x/sys v0.51.0
 ## explicit; go 1.26.0
 golang.org/x/sys/cpu

@@ -233,7 +233,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x5402f6a1
 	WORD $0x2a1f03f0
 	WORD $0x52800811
-	MOVD $·engine_rodata+13496(SB), R15
+	MOVD $·engine_rodata+13536(SB), R15
 	WORD $0x52800313
 	WORD $0x926799c8
 	WORD $0xf940c108
@@ -405,7 +405,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x39418908
 	WORD $0x78463169
 	WORD $0xf940016a
-	MOVD $·engine_rodata+41336(SB), R12
+	MOVD $·engine_rodata+41376(SB), R12
 	WORD $0xf940256b
 	WORD $0xf940e7f8
 	WORD $0x7100011f
@@ -414,7 +414,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dbf5
 	WORD $0xf8687988
 	WORD $0xf100017f
-	MOVD $·engine_rodata+41360(SB), R23
+	MOVD $·engine_rodata+41400(SB), R23
 	WORD $0xb8040f1f
 	WORD $0x91040314
 	WORD $0xb9001309
@@ -501,12 +501,12 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x39418908
 	WORD $0x78463169
 	WORD $0xf940016a
-	MOVD $·engine_rodata+41360(SB), R23
+	MOVD $·engine_rodata+41400(SB), R23
 	WORD $0xf940256b
 	WORD $0xf940e7f8
 	WORD $0x7100011f
 	WORD $0x92400528
-	MOVD $·engine_rodata+41336(SB), R9
+	MOVD $·engine_rodata+41376(SB), R9
 	WORD $0xf940dbf5
 	WORD $0xf8687928
 	WORD $0x52800029
@@ -531,8 +531,8 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb4fff3ca
 	WORD $0xf940e7f4
 	WORD $0x5280004d
-	MOVD $·engine_rodata+41360(SB), R14
-	MOVD $·engine_rodata+41336(SB), R12
+	MOVD $·engine_rodata+41400(SB), R14
+	MOVD $·engine_rodata+41376(SB), R12
 	WORD $0xf900d7ea
 	WORD $0x39418948
 	WORD $0x78463149
@@ -572,8 +572,8 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf900c109
 	WORD $0x540484cd
 	WORD $0xb941a3ed
-	MOVD $·engine_rodata+41336(SB), R12
-	MOVD $·engine_rodata+41360(SB), R14
+	MOVD $·engine_rodata+41376(SB), R12
+	MOVD $·engine_rodata+41400(SB), R14
 	WORD $0x110005ad
 	WORD $0x17ffffd4
 	MOVD $·engine_rodata+620(SB), R13
@@ -601,7 +601,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x52800313
 	WORD $0xf940c7eb
 	WORD $0xf940dfec
-	MOVD $·engine_rodata+13496(SB), R15
+	MOVD $·engine_rodata+13536(SB), R15
 	WORD $0xf940e7ee
 	WORD $0x17fffe86
 	WORD $0xf940cbe8
@@ -636,7 +636,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17fffec5
 	WORD $0xf9417d88
 	WORD $0xb5046328
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x3504a1a8
 	WORD $0xf9401528
@@ -732,13 +732,13 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf85f0108
 	WORD $0xf900a7e8
 	WORD $0xf9400968
-	MOVD $·engine_rodata+41284(SB), R9
+	MOVD $·engine_rodata+41324(SB), R9
 	WORD $0x910501d4
 	WORD $0xaa0d03f5
 	WORD $0xf100011f
 	WORD $0xf94001a8
 	WORD $0xf900a3e8
-	MOVD $·engine_rodata+41276(SB), R8
+	MOVD $·engine_rodata+41316(SB), R8
 	WORD $0x9a880128
 	WORD $0xf900abe8
 	WORD $0xf90007f4
@@ -802,7 +802,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17ffffba
 	WORD $0xf9417d88
 	WORD $0xb5045748
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x350492a8
 	WORD $0xf9401528
@@ -826,7 +826,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb900cea8
 	WORD $0xf940cbe8
 	WORD $0xb502a008
-	MOVD $·engine_rodata+42243(SB), R23
+	MOVD $·engine_rodata+42283(SB), R23
 	WORD $0x910501d4
 	WORD $0x52800076
 	WORD $0xf90007f4
@@ -913,7 +913,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf86a6929
 	WORD $0xf940dbf5
 	WORD $0xaa0e03f8
-	MOVD $·engine_rodata+41321(SB), R23
+	MOVD $·engine_rodata+41361(SB), R23
 	WORD $0xb8040f1f
 	WORD $0x91040314
 	WORD $0x52800036
@@ -929,7 +929,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb40002e8
 	WORD $0xf940d3ea
 	WORD $0xf940e7f8
-	MOVD $·engine_rodata+41326(SB), R23
+	MOVD $·engine_rodata+41366(SB), R23
 	WORD $0xf940dbf5
 	WORD $0x52800096
 	WORD $0xa943a548
@@ -975,7 +975,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf86a6929
 	WORD $0xf940dbf5
 	WORD $0x5280002a
-	MOVD $·engine_rodata+41321(SB), R23
+	MOVD $·engine_rodata+41361(SB), R23
 	WORD $0xb8040dca
 	WORD $0x910401d4
 	WORD $0x52800036
@@ -992,7 +992,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb40002e8
 	WORD $0xf940d3ea
 	WORD $0xf940e7f8
-	MOVD $·engine_rodata+41326(SB), R23
+	MOVD $·engine_rodata+41366(SB), R23
 	WORD $0xf940dbf5
 	WORD $0x52800096
 	WORD $0xa943a548
@@ -1038,7 +1038,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf86a6929
 	WORD $0xf940dbf5
 	WORD $0x5280004a
-	MOVD $·engine_rodata+41321(SB), R23
+	MOVD $·engine_rodata+41361(SB), R23
 	WORD $0xb8040dca
 	WORD $0x910401d4
 	WORD $0x52800036
@@ -1055,7 +1055,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb40002e8
 	WORD $0xf940d3ea
 	WORD $0xf940e7f8
-	MOVD $·engine_rodata+41326(SB), R23
+	MOVD $·engine_rodata+41366(SB), R23
 	WORD $0xf940dbf5
 	WORD $0x52800096
 	WORD $0xa943a548
@@ -1106,7 +1106,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf86a6929
 	WORD $0xaa0e03f8
 	WORD $0x52800036
-	MOVD $·engine_rodata+41321(SB), R23
+	MOVD $·engine_rodata+41361(SB), R23
 	WORD $0xb8040f0b
 	WORD $0x91040314
 	WORD $0xf900cfeb
@@ -1124,7 +1124,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x52800096
 	WORD $0xf940e7f8
 	WORD $0xf940dbf5
-	MOVD $·engine_rodata+41326(SB), R23
+	MOVD $·engine_rodata+41366(SB), R23
 	WORD $0xa943a548
 	WORD $0x7940bd4a
 	WORD $0xeb0a017f
@@ -1446,9 +1446,9 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x7100053f
 	WORD $0x5402c460
 	WORD $0x3940c5e9
-	MOVD $·engine_rodata+9387(SB), R10
+	MOVD $·engine_rodata+9427(SB), R10
 	WORD $0x721c013f
-	MOVD $·engine_rodata+41307(SB), R9
+	MOVD $·engine_rodata+41347(SB), R9
 	WORD $0x9a89014d
 	WORD $0xf9401189
 	WORD $0xf940cfea
@@ -1490,7 +1490,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x71017d3f
 	WORD $0x54000de1
 	WORD $0x528000f1
-	MOVD $·engine_rodata+9039(SB), R10
+	MOVD $·engine_rodata+9079(SB), R10
 	WORD $0x38716a09
 	WORD $0x3871694a
 	WORD $0x6b0a013f
@@ -1501,11 +1501,11 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x5403eaad
 	WORD $0x91000631
 	WORD $0x17fffff5
-	MOVD $·engine_rodata+34550(SB), R16
+	MOVD $·engine_rodata+34590(SB), R16
 	WORD $0x1400000d
 	MOVD $·engine_rodata+620(SB), R10
 	WORD $0x8b090149
-	MOVD $·engine_rodata+33381(SB), R10
+	MOVD $·engine_rodata+33421(SB), R10
 	WORD $0x39400129
 	WORD $0x3940014a
 	MOVD $·engine_rodata+620(SB), R11
@@ -1525,7 +1525,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf8040f0c
 	WORD $0xb90061cb
 	WORD $0x52800036
-	MOVD $·engine_rodata+41314(SB), R23
+	MOVD $·engine_rodata+41354(SB), R23
 	WORD $0xb90069ca
 	WORD $0xf900c128
 	WORD $0x926799c8
@@ -1548,13 +1548,13 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf100011f
 	WORD $0x54fff16c
 	WORD $0x14001f62
-	MOVD $·engine_rodata+33273(SB), R13
+	MOVD $·engine_rodata+33313(SB), R13
 	WORD $0x17ffff96
 	MOVD $·engine_rodata+620(SB), R10
 	WORD $0x8b090149
-	MOVD $·engine_rodata+33382(SB), R10
+	MOVD $·engine_rodata+33422(SB), R10
 	WORD $0x17ffffcc
-	MOVD $·engine_rodata+9393(SB), R10
+	MOVD $·engine_rodata+9433(SB), R10
 	WORD $0x38716a09
 	WORD $0x3871694a
 	WORD $0x6b0a013f
@@ -1567,23 +1567,23 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17fffff5
 	MOVD $·engine_rodata+620(SB), R10
 	WORD $0x8b090149
-	MOVD $·engine_rodata+33383(SB), R10
+	MOVD $·engine_rodata+33423(SB), R10
 	WORD $0x17ffffba
 	MOVD $·engine_rodata+620(SB), R10
 	WORD $0x8b090149
-	MOVD $·engine_rodata+33384(SB), R10
+	MOVD $·engine_rodata+33424(SB), R10
 	WORD $0x17ffffb4
 	MOVD $·engine_rodata+620(SB), R10
 	WORD $0x8b090149
-	MOVD $·engine_rodata+33385(SB), R10
+	MOVD $·engine_rodata+33425(SB), R10
 	WORD $0x17ffffae
 	MOVD $·engine_rodata+620(SB), R10
 	WORD $0x8b090149
-	MOVD $·engine_rodata+33386(SB), R10
+	MOVD $·engine_rodata+33426(SB), R10
 	WORD $0x17ffffa8
 	MOVD $·engine_rodata+620(SB), R10
 	WORD $0x8b090149
-	MOVD $·engine_rodata+33387(SB), R10
+	MOVD $·engine_rodata+33427(SB), R10
 	WORD $0x17ffffa2
 	WORD $0xf940e7ee
 	WORD $0xf940bbea
@@ -1603,7 +1603,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x54fff080
 	WORD $0x528000f1
 	WORD $0x17ffffc4
-	MOVD $·engine_rodata+34531(SB), R16
+	MOVD $·engine_rodata+34571(SB), R16
 	WORD $0x17ffff93
 	WORD $0xf940cbe8
 	WORD $0xb502c468
@@ -1616,7 +1616,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7ee
 	WORD $0x35ffd8e0
 	WORD $0xa95ad7e8
-	MOVD $·engine_rodata+42008(SB), R9
+	MOVD $·engine_rodata+42048(SB), R9
 	WORD $0x910501d4
 	WORD $0xf9400108
 	WORD $0x39419108
@@ -1639,7 +1639,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x926799c8
 	WORD $0xf940c108
 	WORD $0xf940bbe9
-	MOVD $·engine_rodata+41376(SB), R10
+	MOVD $·engine_rodata+41416(SB), R10
 	WORD $0xf869794d
 	WORD $0xb4000fed
 	WORD $0xb941a3e9
@@ -1657,14 +1657,14 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf94015aa
 	WORD $0xb500066a
 	WORD $0xf94011aa
-	MOVD $·engine_rodata+40955(SB), R11
+	MOVD $·engine_rodata+40995(SB), R11
 	WORD $0xf100015f
-	MOVD $·engine_rodata+42471(SB), R10
+	MOVD $·engine_rodata+42511(SB), R10
 	WORD $0x9a8a016a
 	WORD $0xf9401dab
 	WORD $0xa95ad7ed
 	WORD $0x9240052c
-	MOVD $·engine_rodata+42416(SB), R15
+	MOVD $·engine_rodata+42456(SB), R15
 	WORD $0x0a100129
 	WORD $0xf86c79ec
 	WORD $0x520b0129
@@ -1677,7 +1677,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x910501d4
 	WORD $0xa90531ca
 	WORD $0x52800036
-	MOVD $·engine_rodata+42473(SB), R23
+	MOVD $·engine_rodata+42513(SB), R23
 	WORD $0xf8040f0b
 	WORD $0xb90061cd
 	WORD $0xf900c128
@@ -1702,7 +1702,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf100011f
 	WORD $0x54fff84c
 	WORD $0x14001d7e
-	MOVD $·engine_rodata+42469(SB), R10
+	MOVD $·engine_rodata+42509(SB), R10
 	WORD $0x17ffffd3
 	WORD $0xf9400de9
 	WORD $0xb94183f0
@@ -1714,15 +1714,15 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf94015ea
 	WORD $0xb500060a
 	WORD $0xf94011ea
-	MOVD $·engine_rodata+40955(SB), R11
+	MOVD $·engine_rodata+40995(SB), R11
 	WORD $0xf100015f
-	MOVD $·engine_rodata+42471(SB), R10
+	MOVD $·engine_rodata+42511(SB), R10
 	WORD $0x9a8a016a
 	WORD $0xf9401deb
 	WORD $0x9240052c
 	WORD $0x79c001ed
 	WORD $0xf900cfef
-	MOVD $·engine_rodata+42416(SB), R15
+	MOVD $·engine_rodata+42456(SB), R15
 	WORD $0x0a100129
 	WORD $0xf86c79ec
 	WORD $0x520b0129
@@ -1735,7 +1735,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x910501d4
 	WORD $0xa90531ca
 	WORD $0x52800036
-	MOVD $·engine_rodata+42473(SB), R23
+	MOVD $·engine_rodata+42513(SB), R23
 	WORD $0xf8040f0b
 	WORD $0xb90061cd
 	WORD $0xf900c128
@@ -1756,7 +1756,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf94009ef
 	WORD $0xb4fff82f
 	WORD $0x1400000d
-	MOVD $·engine_rodata+42469(SB), R10
+	MOVD $·engine_rodata+42509(SB), R10
 	WORD $0x17ffffd6
 	WORD $0xf940bbe9
 	WORD $0x91000529
@@ -1820,7 +1820,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb4ff3eca
 	WORD $0xf9400948
 	WORD $0xf940dbf5
-	MOVD $·engine_rodata+41370(SB), R23
+	MOVD $·engine_rodata+41410(SB), R23
 	WORD $0x52800036
 	WORD $0xf900d7ea
 	WORD $0xf9400108
@@ -1843,7 +1843,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9400908
 	WORD $0x52800029
 	WORD $0xf940dbf5
-	MOVD $·engine_rodata+41370(SB), R23
+	MOVD $·engine_rodata+41410(SB), R23
 	WORD $0x52800036
 	WORD $0xf9400108
 	WORD $0xb8040dc9
@@ -1865,7 +1865,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9400908
 	WORD $0x52800049
 	WORD $0xf940dbf5
-	MOVD $·engine_rodata+41370(SB), R23
+	MOVD $·engine_rodata+41410(SB), R23
 	WORD $0x52800036
 	WORD $0xf9400108
 	WORD $0xb8040dc9
@@ -1885,7 +1885,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb4ff364a
 	WORD $0xf940dbf5
 	WORD $0x52800069
-	MOVD $·engine_rodata+41370(SB), R23
+	MOVD $·engine_rodata+41410(SB), R23
 	WORD $0xf9400948
 	WORD $0x52800036
 	WORD $0xf900d7ea
@@ -1914,7 +1914,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x5403dacd
 	WORD $0xb941a3e9
 	WORD $0xf940dbf5
-	MOVD $·engine_rodata+41370(SB), R23
+	MOVD $·engine_rodata+41410(SB), R23
 	WORD $0x11000529
 	WORD $0x17ffffe1
 	WORD $0xb940298a
@@ -1932,13 +1932,13 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x39404d2a
 	WORD $0x3503406a
 	WORD $0xf940012a
-	MOVD $·engine_rodata+10816(SB), R11
+	MOVD $·engine_rodata+10856(SB), R11
 	WORD $0xeb0b015f
 	WORD $0x54033fc0
 	WORD $0xf9406d29
 	WORD $0xf940dbf5
 	WORD $0xb8040ddf
-	MOVD $·engine_rodata+41366(SB), R23
+	MOVD $·engine_rodata+41406(SB), R23
 	WORD $0x910401d4
 	WORD $0x52800036
 	WORD $0xaa0e03f8
@@ -1963,13 +1963,13 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x39404d2a
 	WORD $0x350348ca
 	WORD $0xf940012a
-	MOVD $·engine_rodata+10816(SB), R11
+	MOVD $·engine_rodata+10856(SB), R11
 	WORD $0xeb0b015f
 	WORD $0x54034820
 	WORD $0xf9406d29
 	WORD $0xf940dbf5
 	WORD $0x5280002a
-	MOVD $·engine_rodata+41366(SB), R23
+	MOVD $·engine_rodata+41406(SB), R23
 	WORD $0xb8040dca
 	WORD $0x910401d4
 	WORD $0x52800036
@@ -1998,7 +1998,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x39404d2a
 	WORD $0x3503448a
 	WORD $0xf940012a
-	MOVD $·engine_rodata+10816(SB), R12
+	MOVD $·engine_rodata+10856(SB), R12
 	WORD $0xf940dbf5
 	WORD $0xeb0c015f
 	WORD $0x54041580
@@ -2008,7 +2008,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x52800036
 	WORD $0xb8040dca
 	WORD $0x910401d4
-	MOVD $·engine_rodata+41366(SB), R23
+	MOVD $·engine_rodata+41406(SB), R23
 	WORD $0xaa0e03f8
 	WORD $0xa900a5c8
 	WORD $0xf900d3ed
@@ -2037,7 +2037,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xaa1f03ea
 	WORD $0x52800028
 	WORD $0xb9003d28
-	MOVD $·engine_rodata+83816(SB), R8
+	MOVD $·engine_rodata+83848(SB), R8
 	WORD $0xf940dbf5
 	WORD $0x910501d4
 	WORD $0xf86a6917
@@ -2125,7 +2125,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·sqlite3CodeVerifySchema(SB)
 	WORD $0xf940dfec
 	WORD $0xf940d3ef
-	MOVD $·engine_rodata+42518(SB), R16
+	MOVD $·engine_rodata+42558(SB), R16
 	WORD $0xb901abff
 	WORD $0xb94029e8
 	WORD $0x7100051f
@@ -2138,7 +2138,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xaa1003e8
 	WORD $0x540000a8
 	WORD $0x92401d28
-	MOVD $·engine_rodata+86208(SB), R9
+	MOVD $·engine_rodata+86240(SB), R9
 	WORD $0xf8687928
 	WORD $0x3940b5e9
 	WORD $0xf940cfeb
@@ -2148,14 +2148,14 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xaa1003e9
 	WORD $0x540000a8
 	WORD $0x92401d49
-	MOVD $·engine_rodata+86208(SB), R10
+	MOVD $·engine_rodata+86240(SB), R10
 	WORD $0xf8697949
 	WORD $0xb98041ea
 	WORD $0xf940056b
 	WORD $0x52800036
 	WORD $0xb941abed
 	WORD $0xf94009ec
-	MOVD $·engine_rodata+41560(SB), R23
+	MOVD $·engine_rodata+41600(SB), R23
 	WORD $0xd37ced4a
 	WORD $0xf940dbf5
 	WORD $0xf900d3ef
@@ -2164,7 +2164,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb8040f0d
 	WORD $0x91040314
 	WORD $0xa902230b
-	MOVD $·engine_rodata+41569(SB), R8
+	MOVD $·engine_rodata+41609(SB), R8
 	WORD $0xb9000b1f
 	WORD $0xa9012b0c
 	WORD $0xa9032309
@@ -2176,7 +2176,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·sqlite3VdbeMultiLoad(SB)
 	WORD $0xf940d3ef
 	WORD $0xf940dfec
-	MOVD $·engine_rodata+42518(SB), R16
+	MOVD $·engine_rodata+42558(SB), R16
 	WORD $0xb94029e8
 	WORD $0x7100091f
 	WORD $0x5402cf0a
@@ -2198,7 +2198,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·host_poll(SB)
 	WORD $0xf940d3ef
 	WORD $0xf940dfec
-	MOVD $·engine_rodata+42518(SB), R16
+	MOVD $·engine_rodata+42558(SB), R16
 	WORD $0x17ffffb2
 	WORD $0xf940cbe8
 	WORD $0xb5027a08
@@ -2243,7 +2243,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17fff83b
 	WORD $0xf9417d88
 	WORD $0xb503a868
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x3503e608
 	WORD $0xf9401528
@@ -2408,7 +2408,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17fff6a8
 	WORD $0xf9417d88
 	WORD $0xb5039b88
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x3503dd48
 	WORD $0xf9401528
@@ -2440,7 +2440,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·strlen(SB)
 	WORD $0xf940e7e8
 	WORD $0xf940cbf5
-	MOVD $·engine_rodata+11032(SB), R22
+	MOVD $·engine_rodata+11072(SB), R22
 	WORD $0x12007417
 	WORD $0xf900d7e0
 	WORD $0x91050114
@@ -2452,7 +2452,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x3401d2c0
 	WORD $0xf940e7e8
 	WORD $0xf940cbf5
-	MOVD $·engine_rodata+11039(SB), R22
+	MOVD $·engine_rodata+11079(SB), R22
 	WORD $0x91050114
 	WORD $0xf940d7e8
 	WORD $0x12007517
@@ -2464,7 +2464,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x3401f780
 	WORD $0xf940e7e8
 	WORD $0xf940cbf5
-	MOVD $·engine_rodata+11047(SB), R22
+	MOVD $·engine_rodata+11087(SB), R22
 	WORD $0x91050114
 	WORD $0xf940d7e8
 	WORD $0x12007517
@@ -2476,7 +2476,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x3401f640
 	WORD $0xf940e7e8
 	WORD $0xf940cbf5
-	MOVD $·engine_rodata+11051(SB), R22
+	MOVD $·engine_rodata+11091(SB), R22
 	WORD $0x91050114
 	WORD $0xf940d7e8
 	WORD $0x12007517
@@ -2488,7 +2488,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x3401f660
 	WORD $0xf940e7e8
 	WORD $0xf940cbf5
-	MOVD $·engine_rodata+11060(SB), R22
+	MOVD $·engine_rodata+11100(SB), R22
 	WORD $0x91050114
 	WORD $0xf940d7e8
 	WORD $0x12007517
@@ -2500,7 +2500,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x340274a0
 	WORD $0xf940e7e8
 	WORD $0xf940cbf5
-	MOVD $·engine_rodata+11067(SB), R22
+	MOVD $·engine_rodata+11107(SB), R22
 	WORD $0x91050114
 	WORD $0xf940d7e8
 	WORD $0x12007517
@@ -2532,7 +2532,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb9419bf9
 	WORD $0x36fec060
 	WORD $0xf940cbe8
-	MOVD $·engine_rodata+33361(SB), R22
+	MOVD $·engine_rodata+33401(SB), R22
 	WORD $0xaa0b03f5
 	WORD $0xf8040dc8
 	WORD $0x910401d4
@@ -2822,7 +2822,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·sqlite3VdbeAddOp1(SB)
 	WORD $0xf940dff5
 	WORD $0xf94087e9
-	MOVD $·engine_rodata+41578(SB), R22
+	MOVD $·engine_rodata+41618(SB), R22
 	WORD $0xb901a3e0
 	WORD $0xf94012a8
 	WORD $0xd37be929
@@ -2884,7 +2884,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb9000928
 	WORD $0xf940e7e8
 	WORD $0x52800056
-	MOVD $·engine_rodata+41602(SB), R23
+	MOVD $·engine_rodata+41642(SB), R23
 	WORD $0x91050114
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -3516,7 +3516,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x781ea109
 	WORD $0xf940c3e9
 	WORD $0xaa1f03e8
-	MOVD $·engine_rodata+41715(SB), R22
+	MOVD $·engine_rodata+41755(SB), R22
 	WORD $0xd37ced2a
 	WORD $0xf940d3e9
 	WORD $0xa9402d29
@@ -3643,7 +3643,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb9001128
 	WORD $0x52800028
 	WORD $0xb9001928
-	MOVD $·engine_rodata+41738(SB), R8
+	MOVD $·engine_rodata+41778(SB), R8
 	WORD $0xf9001528
 	WORD $0x12800008
 	WORD $0xb900213f
@@ -3679,7 +3679,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x781ea109
 	WORD $0xf940c3e9
 	WORD $0xaa1f03e8
-	MOVD $·engine_rodata+41740(SB), R22
+	MOVD $·engine_rodata+41780(SB), R22
 	WORD $0x17ffff5b
 	WORD $0xf940e7f5
 	WORD $0xf940dbe8
@@ -3753,7 +3753,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9400108
 	WORD $0xaa0a03f7
 	WORD $0x91050154
-	MOVD $·engine_rodata+41667(SB), R22
+	MOVD $·engine_rodata+41707(SB), R22
 	WORD $0xf9400129
 	WORD $0xf8040ee8
 	WORD $0xf9002549
@@ -4000,7 +4000,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dff5
 	WORD $0xaa0c03f7
 	WORD $0x91050194
-	MOVD $·engine_rodata+41790(SB), R22
+	MOVD $·engine_rodata+41830(SB), R22
 	WORD $0xf8040ee8
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -4090,7 +4090,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x37f875a0
 	WORD $0xf94046a8
 	WORD $0x52800309
-	MOVD $·engine_rodata+41849(SB), R23
+	MOVD $·engine_rodata+41889(SB), R23
 	WORD $0x9b292016
 	WORD $0xf940e7e8
 	WORD $0x2a1f03f8
@@ -4138,7 +4138,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x37f86fe0
 	WORD $0xf94046a8
 	WORD $0x52800309
-	MOVD $·engine_rodata+41854(SB), R23
+	MOVD $·engine_rodata+41894(SB), R23
 	WORD $0x9b292016
 	WORD $0xf940e7e8
 	WORD $0x2a1f03f8
@@ -4269,7 +4269,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e8
 	WORD $0xf940dbf5
 	WORD $0x52800076
-	MOVD $·engine_rodata+41875(SB), R23
+	MOVD $·engine_rodata+41915(SB), R23
 	WORD $0xb9014be0
 	WORD $0x91050114
 	WORD $0xf90007f4
@@ -4294,7 +4294,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e8
 	WORD $0xf940dbf5
 	WORD $0x52800096
-	MOVD $·engine_rodata+41911(SB), R23
+	MOVD $·engine_rodata+41951(SB), R23
 	WORD $0x91050114
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -4329,7 +4329,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x2a1f03ed
 	WORD $0x2a0803f1
 	WORD $0xf94021e8
-	MOVD $·engine_rodata+5821(SB), R9
+	MOVD $·engine_rodata+5861(SB), R9
 	WORD $0xf8707908
 	WORD $0xeb09011f
 	WORD $0x540040e1
@@ -4441,7 +4441,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e8
 	WORD $0xf940dbf5
 	WORD $0x52800076
-	MOVD $·engine_rodata+41949(SB), R23
+	MOVD $·engine_rodata+41989(SB), R23
 	WORD $0x91050114
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -4770,7 +4770,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·sqlite3VdbeAddOp1(SB)
 	WORD $0xf940d3e8
 	WORD $0xf940e7e9
-	MOVD $·engine_rodata+41631(SB), R22
+	MOVD $·engine_rodata+41671(SB), R22
 	WORD $0xf940dff5
 	WORD $0xf9400108
 	WORD $0xaa0903f7
@@ -4906,7 +4906,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e8
 	WORD $0xf940dbf5
 	WORD $0x52800076
-	MOVD $·engine_rodata+41849(SB), R23
+	MOVD $·engine_rodata+41889(SB), R23
 	WORD $0x91050114
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -4930,7 +4930,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e8
 	WORD $0xf940dbf5
 	WORD $0x52800096
-	MOVD $·engine_rodata+41922(SB), R23
+	MOVD $·engine_rodata+41962(SB), R23
 	WORD $0x91050114
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -5055,7 +5055,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17fffd48
 	WORD $0x910502b4
 	WORD $0xf940dbf5
-	MOVD $·engine_rodata+41976(SB), R23
+	MOVD $·engine_rodata+42016(SB), R23
 	WORD $0x528000f6
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -5067,11 +5067,11 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb940f9c9
 	WORD $0x52801fe8
 	WORD $0x5280002b
-	MOVD $·engine_rodata+42004(SB), R10
+	MOVD $·engine_rodata+42044(SB), R10
 	WORD $0x3900c408
 	WORD $0x3901e408
 	WORD $0x4b090168
-	MOVD $·engine_rodata+65328(SB), R9
+	MOVD $·engine_rodata+65368(SB), R9
 	WORD $0xf900200a
 	WORD $0xb9000808
 	WORD $0xf9004409
@@ -5093,7 +5093,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x52800188
 	WORD $0x1a890117
 	WORD $0xb40128cb
-	MOVD $·engine_rodata+42255(SB), R13
+	MOVD $·engine_rodata+42295(SB), R13
 	WORD $0xaa0b03ef
 	WORD $0x926799c8
 	WORD $0xf940c108
@@ -5143,7 +5143,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x52800078
 	WORD $0x17fff0fd
 	WORD $0xf940b7e8
-	MOVD $·engine_rodata+41146(SB), R22
+	MOVD $·engine_rodata+41186(SB), R22
 	WORD $0xaa0c03f5
 	WORD $0xf8040dc8
 	WORD $0x910401d4
@@ -5179,7 +5179,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dfe8
 	WORD $0xb4fe8d68
 	WORD $0x17ffed0a
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x910501d4
 	WORD $0xf9404108
 	WORD $0xaa0803e9
@@ -5190,7 +5190,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dfec
 	WORD $0xf940e7ee
 	WORD $0x17ffec0f
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x910501d4
 	WORD $0xb9019be0
 	WORD $0xf9404908
@@ -5314,7 +5314,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x1400119e
 	MOVD $·engine_rodata+620(SB), R8
 	WORD $0x8b090108
-	MOVD $·engine_rodata+33381(SB), R9
+	MOVD $·engine_rodata+33421(SB), R9
 	WORD $0x39400108
 	WORD $0x39400129
 	MOVD $·engine_rodata+620(SB), R10
@@ -5385,7 +5385,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·sqlite3VdbeAddOp2(SB)
 	WORD $0xf940dff5
 	WORD $0xf940bbe9
-	MOVD $·engine_rodata+42273(SB), R22
+	MOVD $·engine_rodata+42313(SB), R22
 	WORD $0xb941a3ea
 	WORD $0xb94143eb
 	WORD $0xf940e7f7
@@ -5431,7 +5431,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17ffff7f
 	MOVD $·engine_rodata+620(SB), R8
 	WORD $0x8b090108
-	MOVD $·engine_rodata+33382(SB), R9
+	MOVD $·engine_rodata+33422(SB), R9
 	WORD $0x17ffff87
 	WORD $0x5280004a
 	WORD $0x52800248
@@ -5446,23 +5446,23 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17fffff8
 	MOVD $·engine_rodata+620(SB), R8
 	WORD $0x8b090108
-	MOVD $·engine_rodata+33383(SB), R9
+	MOVD $·engine_rodata+33423(SB), R9
 	WORD $0x17ffff76
 	MOVD $·engine_rodata+620(SB), R8
 	WORD $0x8b090108
-	MOVD $·engine_rodata+33384(SB), R9
+	MOVD $·engine_rodata+33424(SB), R9
 	WORD $0x17ffff70
 	MOVD $·engine_rodata+620(SB), R8
 	WORD $0x8b090108
-	MOVD $·engine_rodata+33385(SB), R9
+	MOVD $·engine_rodata+33425(SB), R9
 	WORD $0x17ffff6a
 	MOVD $·engine_rodata+620(SB), R8
 	WORD $0x8b090108
-	MOVD $·engine_rodata+33386(SB), R9
+	MOVD $·engine_rodata+33426(SB), R9
 	WORD $0x17ffff64
 	MOVD $·engine_rodata+620(SB), R9
 	WORD $0x8b080128
-	MOVD $·engine_rodata+33387(SB), R9
+	MOVD $·engine_rodata+33427(SB), R9
 	WORD $0x17ffff5e
 	WORD $0xf940dbe9
 	WORD $0xf940e7f5
@@ -5853,7 +5853,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·sqlite3VdbeAddOp2(SB)
 	WORD $0xf940d3e8
 	WORD $0xf940e7ea
-	MOVD $·engine_rodata+41574(SB), R23
+	MOVD $·engine_rodata+41614(SB), R23
 	WORD $0xb9416be9
 	WORD $0xf940dbf5
 	WORD $0xf9400908
@@ -6092,7 +6092,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb9414be8
 	WORD $0x7100551f
 	WORD $0x54fd5f80
-	MOVD $·engine_rodata+42235(SB), R23
+	MOVD $·engine_rodata+42275(SB), R23
 	WORD $0x910501d4
 	WORD $0x52800056
 	WORD $0xf90007f4
@@ -6246,7 +6246,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf900093f
 	WORD $0xf9404dd5
 	WORD $0xb4fd0c75
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x35021aa8
 	WORD $0xf9401528
@@ -6376,7 +6376,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x39008909
 	WORD $0x54fd0928
 	WORD $0xf940dbf5
-	MOVD $·engine_rodata+41172(SB), R23
+	MOVD $·engine_rodata+41212(SB), R23
 	WORD $0x528000b6
 	WORD $0xb901abea
 	WORD $0xb94092a8
@@ -6511,11 +6511,11 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb94153e9
 	WORD $0x17ffeb01
 	WORD $0xaa1f03ea
-	MOVD $·engine_rodata+13496(SB), R8
+	MOVD $·engine_rodata+13536(SB), R8
 	WORD $0xf940dbf5
 	WORD $0x52800036
 	WORD $0xf86a6908
-	MOVD $·engine_rodata+40955(SB), R23
+	MOVD $·engine_rodata+40995(SB), R23
 	WORD $0xf900d7ea
 	WORD $0xf8040dc8
 	WORD $0x910401d4
@@ -6665,7 +6665,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9400948
 	WORD $0xf940dbf5
 	WORD $0x52800036
-	MOVD $·engine_rodata+40955(SB), R23
+	MOVD $·engine_rodata+40995(SB), R23
 	WORD $0xf900d7ea
 	WORD $0xf9400508
 	WORD $0xf8040dc8
@@ -6716,7 +6716,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xaa0003f6
 	WORD $0x91050114
 	WORD $0x14000374
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0x39401128
 	WORD $0x340001a8
 	WORD $0xf9403928
@@ -6727,7 +6727,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf9400fe0
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7ee
 	WORD $0xb5014360
 	WORD $0xa95b27f5
@@ -6867,7 +6867,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7ee
 	WORD $0xf94069c8
 	WORD $0xb6f800a8
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9409508
 	WORD $0xf90069c8
 	WORD $0xf940d3e9
@@ -6923,7 +6923,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940050f
 	WORD $0xf940cbe8
 	WORD $0xb4009168
-	MOVD $·engine_rodata+41150(SB), R16
+	MOVD $·engine_rodata+41190(SB), R16
 	WORD $0xaa0803f1
 	WORD $0x926799c8
 	WORD $0xf940dbf5
@@ -6991,7 +6991,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7f4
 	WORD $0x3d800100
 	WORD $0x17ffe55e
-	MOVD $·engine_rodata+37556(SB), R13
+	MOVD $·engine_rodata+37596(SB), R13
 	WORD $0x17ffe9e3
 	WORD $0x37e00048
 	WORD $0x17ffe557
@@ -7038,7 +7038,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x926799ca
 	WORD $0x910501d4
 	WORD $0xaa0c03f5
-	MOVD $·engine_rodata+41291(SB), R22
+	MOVD $·engine_rodata+41331(SB), R22
 	WORD $0xf8040ee9
 	WORD $0xf900c148
 	WORD $0x926799c8
@@ -7090,7 +7090,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x340002c9
 	WORD $0xf940e7e9
 	WORD $0xf940a995
-	MOVD $·engine_rodata+5762(SB), R22
+	MOVD $·engine_rodata+5802(SB), R22
 	WORD $0x9267992a
 	WORD $0x91050134
 	WORD $0x91010137
@@ -7178,8 +7178,8 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x36300048
 	WORD $0x17ffe518
 	WORD $0xf940cbee
-	MOVD $·engine_rodata+42152(SB), R13
-	MOVD $·engine_rodata+42008(SB), R12
+	MOVD $·engine_rodata+42192(SB), R13
+	MOVD $·engine_rodata+42048(SB), R12
 	WORD $0xf940e7f4
 	WORD $0xf940dff5
 	WORD $0x92679a88
@@ -7200,7 +7200,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·host_poll(SB)
 	WORD $0xf940d3ee
 	WORD $0xf940dbed
-	MOVD $·engine_rodata+42008(SB), R12
+	MOVD $·engine_rodata+42048(SB), R12
 	WORD $0x17ffffea
 	WORD $0xf940cbf5
 	WORD $0xb8084ddf
@@ -7351,7 +7351,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000ff6
 	BL ·sqlite3VdbeResolveLabel(SB)
 	WORD $0xa95a27e8
-	MOVD $·engine_rodata+41760(SB), R22
+	MOVD $·engine_rodata+41800(SB), R22
 	WORD $0xf940dff5
 	WORD $0xb900453f
 	WORD $0xf940e7e9
@@ -7535,7 +7535,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xaa1f03f6
 	WORD $0x17ffe738
 	WORD $0xf940d7f5
-	MOVD $·engine_rodata+41217(SB), R22
+	MOVD $·engine_rodata+41257(SB), R22
 	WORD $0x910501d4
 	WORD $0x910101d7
 	WORD $0xf90007f4
@@ -7643,8 +7643,8 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x34007b09
 	WORD $0x91002108
 	WORD $0x39400108
-	MOVD $·engine_rodata+41155(SB), R9
-	MOVD $·engine_rodata+41162(SB), R10
+	MOVD $·engine_rodata+41195(SB), R9
+	MOVD $·engine_rodata+41202(SB), R10
 	WORD $0xf940dbf5
 	WORD $0x91050174
 	WORD $0x7100051f
@@ -7681,7 +7681,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x37000049
 	WORD $0x17ffe2a1
 	WORD $0xf940cbee
-	MOVD $·engine_rodata+41270(SB), R13
+	MOVD $·engine_rodata+41310(SB), R13
 	WORD $0x92679a88
 	WORD $0xf940c108
 	WORD $0x394001c9
@@ -7825,7 +7825,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x7100051f
 	WORD $0x5400014b
 	WORD $0x39402189
-	MOVD $·engine_rodata+41687(SB), R11
+	MOVD $·engine_rodata+41727(SB), R11
 	WORD $0xf940454a
 	WORD $0x8b491169
 	WORD $0x5280030b
@@ -7833,8 +7833,8 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x385ff129
 	WORD $0x781ea109
 	WORD $0x39402188
-	MOVD $·engine_rodata+8496(SB), R9
-	MOVD $·engine_rodata+41693(SB), R22
+	MOVD $·engine_rodata+8536(SB), R9
+	MOVD $·engine_rodata+41733(SB), R22
 	WORD $0xf940e7ed
 	WORD $0xd341fd08
 	WORD $0x927d0d08
@@ -7866,7 +7866,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xaa1003eb
 	WORD $0x540000a8
 	WORD $0x92401d8b
-	MOVD $·engine_rodata+86208(SB), R12
+	MOVD $·engine_rodata+86240(SB), R12
 	WORD $0xf86b798b
 	WORD $0x3940b5ec
 	WORD $0xf900bbee
@@ -7876,18 +7876,18 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xaa1003ec
 	WORD $0x540000a8
 	WORD $0x92401dac
-	MOVD $·engine_rodata+86208(SB), R13
+	MOVD $·engine_rodata+86240(SB), R13
 	WORD $0xf86c79ac
 	WORD $0xb941abee
 	WORD $0xf940dbf5
 	WORD $0x5100062d
 	WORD $0x52800036
-	MOVD $·engine_rodata+41560(SB), R23
+	MOVD $·engine_rodata+41600(SB), R23
 	WORD $0xf900c3f1
 	WORD $0xb8040f0e
 	WORD $0x91040314
 	WORD $0xa9012708
-	MOVD $·engine_rodata+41569(SB), R8
+	MOVD $·engine_rodata+41609(SB), R8
 	WORD $0xb9000b0d
 	WORD $0xa9022f0a
 	WORD $0xa903230c
@@ -7899,7 +7899,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·sqlite3VdbeMultiLoad(SB)
 	WORD $0xf940d3ef
 	WORD $0xf940c3e9
-	MOVD $·engine_rodata+42518(SB), R16
+	MOVD $·engine_rodata+42558(SB), R16
 	WORD $0xf940dfec
 	WORD $0xb98029e8
 	WORD $0xeb08013f
@@ -7913,7 +7913,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x5401520d
 	WORD $0xf940bbee
 	WORD $0xf940c3f1
-	MOVD $·engine_rodata+42518(SB), R16
+	MOVD $·engine_rodata+42558(SB), R16
 	WORD $0xf940e7f8
 	WORD $0xf940d3ef
 	WORD $0x910041ce
@@ -7963,7 +7963,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x6b0a013f
 	WORD $0x54fe9380
 	WORD $0x926799cd
-	MOVD $·engine_rodata+42260(SB), R15
+	MOVD $·engine_rodata+42300(SB), R15
 	WORD $0xaa0b03f0
 	WORD $0xf900c1a8
 	WORD $0xf940c1a8
@@ -8022,7 +8022,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000bf5
 	WORD $0xf9000ff6
 	BL ·returnSingleText(SB)
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xf940e7ee
 	WORD $0xf940dfec
 	WORD $0x39401128
@@ -8035,7 +8035,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf9400fe0
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940dfec
 	WORD $0xf940e7ee
 	WORD $0xb4fc6aa0
@@ -8280,7 +8280,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x39007d68
 	WORD $0xb940b129
 	WORD $0x17fff4f4
-	MOVD $·engine_rodata+33344(SB), R22
+	MOVD $·engine_rodata+33384(SB), R22
 	WORD $0x910501d4
 	WORD $0x910101d7
 	WORD $0xaa0b03f5
@@ -8291,7 +8291,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·sqlite3ErrorMsg(SB)
 	WORD $0x17ffe055
 	WORD $0xf940d7f5
-	MOVD $·engine_rodata+41192(SB), R22
+	MOVD $·engine_rodata+41232(SB), R22
 	WORD $0x910501d4
 	WORD $0x910101d7
 	WORD $0xf90007f4
@@ -8299,10 +8299,10 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000ff6
 	WORD $0xf90013f7
 	BL ·sqlite3ErrorMsg(SB)
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x39401108
 	WORD $0x34fc1308
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0x52800175
 	WORD $0xf9403908
@@ -8313,7 +8313,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	CALL (R9)
 	WORD $0xf9400fe0
 	WORD $0xb4fc1180
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xaa0003f5
 	WORD $0xf9404908
@@ -8477,7 +8477,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7ec
 	WORD $0xb94183f6
 	WORD $0x17ffe1b2
-	MOVD $·engine_rodata+10799(SB), R9
+	MOVD $·engine_rodata+10839(SB), R9
 	WORD $0x17ffe602
 	WORD $0xf940e7ee
 	WORD $0xa95ad7ef
@@ -8517,7 +8517,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb94092a8
 	WORD $0x51000500
 	WORD $0x17fff6d5
-	MOVD $·engine_rodata+33381(SB), R10
+	MOVD $·engine_rodata+33421(SB), R10
 	WORD $0x17ffe408
 	WORD $0xf940e7e9
 	WORD $0x92679929
@@ -8558,7 +8558,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dbeb
 	WORD $0x1280000f
 	WORD $0x17ffeb7f
-	MOVD $·engine_rodata+33382(SB), R10
+	MOVD $·engine_rodata+33422(SB), R10
 	WORD $0x17ffe3de
 	MOVD $·engine_rodata+620(SB), R11
 	WORD $0x38694969
@@ -8572,10 +8572,10 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x6b0a013f
 	WORD $0x54fc8601
 	WORD $0x17fff9bd
-	MOVD $·engine_rodata+10799(SB), R9
+	MOVD $·engine_rodata+10839(SB), R9
 	WORD $0x17ffe5bf
 	WORD $0xf940dbf5
-	MOVD $·engine_rodata+10799(SB), R9
+	MOVD $·engine_rodata+10839(SB), R9
 	WORD $0x17ffe5e1
 	WORD $0x9100e108
 	WORD $0xf900b7eb
@@ -8600,7 +8600,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x54ff84a0
 	WORD $0x39002100
 	WORD $0x17fffc23
-	MOVD $·engine_rodata+33383(SB), R10
+	MOVD $·engine_rodata+33423(SB), R10
 	WORD $0x17ffe3af
 	WORD $0xaa1f03f6
 	WORD $0x17fffbe3
@@ -8608,7 +8608,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x5280002b
 	WORD $0xf940e7e9
 	WORD $0x17fff46e
-	MOVD $·engine_rodata+33384(SB), R10
+	MOVD $·engine_rodata+33424(SB), R10
 	WORD $0x17ffe3a6
 	WORD $0x91014109
 	WORD $0xf9407be8
@@ -8703,7 +8703,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940d3ed
 	WORD $0x1a8803f0
 	WORD $0x17fffb75
-	MOVD $·engine_rodata+33385(SB), R10
+	MOVD $·engine_rodata+33425(SB), R10
 	WORD $0x17ffe345
 	WORD $0xf940e7ec
 	WORD $0xf940cfe9
@@ -8747,7 +8747,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dbeb
 	WORD $0xf940cfe9
 	WORD $0x17ffef3d
-	MOVD $·engine_rodata+33386(SB), R10
+	MOVD $·engine_rodata+33426(SB), R10
 	WORD $0x17ffe318
 	WORD $0xf940dbf5
 	WORD $0xaa1f03f6
@@ -8759,7 +8759,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x54ff3700
 	WORD $0x92679a89
 	WORD $0xf900c128
-	MOVD $·engine_rodata+42157(SB), R8
+	MOVD $·engine_rodata+42197(SB), R8
 	WORD $0xf900dbe8
 	WORD $0xf940cbe8
 	WORD $0xa919a3e9
@@ -8789,11 +8789,11 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17ffdd3d
 	WORD $0x2a1f03ea
 	WORD $0x17fff233
-	MOVD $·engine_rodata+33387(SB), R10
+	MOVD $·engine_rodata+33427(SB), R10
 	WORD $0x17ffe2eb
 	WORD $0xf940e7f4
 	WORD $0xf940dff5
-	MOVD $·engine_rodata+42024(SB), R12
+	MOVD $·engine_rodata+42064(SB), R12
 	WORD $0x92679a89
 	WORD $0x5280004a
 	WORD $0x91050294
@@ -8817,7 +8817,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x926799c9
 	WORD $0xb901a3f7
 	WORD $0xf900c128
-	MOVD $·engine_rodata+11051(SB), R8
+	MOVD $·engine_rodata+11091(SB), R8
 	WORD $0xf900bbe9
 	WORD $0xf900cfe8
 	WORD $0xf900c3eb
@@ -9034,7 +9034,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xa95153f5
 	WORD $0xb94123f1
 	WORD $0x52800313
-	MOVD $·engine_rodata+13496(SB), R15
+	MOVD $·engine_rodata+13536(SB), R15
 	WORD $0x926799c8
 	WORD $0xb94133f0
 	WORD $0xf940cff6
@@ -9176,7 +9176,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e9
 	WORD $0x92679929
 	WORD $0xf900c128
-	MOVD $·engine_rodata+42163(SB), R8
+	MOVD $·engine_rodata+42203(SB), R8
 	WORD $0xf900dbe8
 	WORD $0xf940cbe8
 	WORD $0xa919a3e9
@@ -9203,16 +9203,16 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·host_poll(SB)
 	WORD $0x17ffffeb
 	WORD $0x2a1f03e8
-	MOVD $·engine_rodata+33381(SB), R9
+	MOVD $·engine_rodata+33421(SB), R9
 	WORD $0x17fff07b
 	WORD $0xf940e7f4
 	WORD $0xf940dff5
-	MOVD $·engine_rodata+42040(SB), R12
+	MOVD $·engine_rodata+42080(SB), R12
 	WORD $0x17fffe5a
 	WORD $0xf900c3ff
 	WORD $0x17ffff27
 	WORD $0x2a1f03e8
-	MOVD $·engine_rodata+33382(SB), R9
+	MOVD $·engine_rodata+33422(SB), R9
 	WORD $0x17fff070
 	WORD $0xf940e7e8
 	WORD $0xf940cff7
@@ -9227,7 +9227,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	BL ·goasm_chunked_memcpy(SB)
 	WORD $0xa9594fe0
 	WORD $0x17ffdbc1
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x910501d4
 	WORD $0xf9404108
 	WORD $0xaa0803e9
@@ -9239,7 +9239,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb940b508
 	WORD $0xf900d7e8
 	WORD $0xb4000155
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf9404908
 	WORD $0x91050134
@@ -9268,7 +9268,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e9
 	WORD $0x92679929
 	WORD $0xf900c128
-	MOVD $·engine_rodata+42268(SB), R8
+	MOVD $·engine_rodata+42308(SB), R8
 	WORD $0xf900cfe8
 	WORD $0xf940cbe8
 	WORD $0xf900bbe9
@@ -9315,20 +9315,20 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb9402908
 	WORD $0x17fff2d6
 	WORD $0x2a1f03e8
-	MOVD $·engine_rodata+33383(SB), R9
+	MOVD $·engine_rodata+33423(SB), R9
 	WORD $0x17fff004
 	WORD $0xf9009bff
 	WORD $0x17ffdd81
 	WORD $0x12800018
 	WORD $0x17fffe33
 	WORD $0x2a1f03e8
-	MOVD $·engine_rodata+33384(SB), R9
+	MOVD $·engine_rodata+33424(SB), R9
 	WORD $0x17ffeffc
 	WORD $0x2a1f03e8
-	MOVD $·engine_rodata+33385(SB), R9
+	MOVD $·engine_rodata+33425(SB), R9
 	WORD $0x17ffeff8
 	WORD $0x2a1f03e8
-	MOVD $·engine_rodata+33386(SB), R9
+	MOVD $·engine_rodata+33426(SB), R9
 	WORD $0x17ffeff4
 	WORD $0xaa0e03f4
 	WORD $0xf90007f4
@@ -9351,7 +9351,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x926799c8
 	WORD $0xf940c108
 	WORD $0x17ffe09e
-	MOVD $·engine_rodata+33387(SB), R9
+	MOVD $·engine_rodata+33427(SB), R9
 	WORD $0x17ffefdc
 	WORD $0xaa0e03f4
 	WORD $0xb901abea
@@ -9436,7 +9436,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e9
 	WORD $0x92679929
 	WORD $0xf900c128
-	MOVD $·engine_rodata+42172(SB), R8
+	MOVD $·engine_rodata+42212(SB), R8
 	WORD $0xf900dbe8
 	WORD $0xf940cbe8
 	WORD $0xa919a3e9
@@ -9464,7 +9464,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17ffffeb
 	WORD $0xf940e7f4
 	WORD $0xf940dff5
-	MOVD $·engine_rodata+42056(SB), R12
+	MOVD $·engine_rodata+42096(SB), R12
 	WORD $0x17fffd4c
 	WORD $0xf1000508
 	WORD $0x54009a00
@@ -9508,14 +9508,14 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x54ffe300
 	WORD $0x2a1f03f8
 	WORD $0x17fffd70
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0xb9000928
 	WORD $0x17ffe93a
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17ffebf9
-	MOVD $·engine_rodata+32544(SB), R8
+	MOVD $·engine_rodata+32584(SB), R8
 	WORD $0x17ffe7b5
-	MOVD $·engine_rodata+9876(SB), R9
+	MOVD $·engine_rodata+9916(SB), R9
 	WORD $0xa911c3f1
 	WORD $0xf900cfe9
 	WORD $0xf940c3e9
@@ -9552,7 +9552,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x926799c9
 	WORD $0xf900c128
 	WORD $0x17ffda9e
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17ffe606
 	WORD $0xaa0c03f4
 	WORD $0xf900c3f8
@@ -9569,9 +9569,9 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940c3f8
 	WORD $0xf940bbf6
 	WORD $0x17ffe94c
-	MOVD $·engine_rodata+32544(SB), R8
+	MOVD $·engine_rodata+32584(SB), R8
 	WORD $0x17ffea06
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17ffeb28
 	WORD $0xaa0e03f4
 	WORD $0xf900d3ef
@@ -9588,7 +9588,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x926799c8
 	WORD $0xf940c108
 	WORD $0x17ffdfee
-	MOVD $·engine_rodata+32544(SB), R8
+	MOVD $·engine_rodata+32584(SB), R8
 	WORD $0x17ffeaef
 	WORD $0xf940e7e8
 	WORD $0xf940dff5
@@ -9614,7 +9614,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940d7ea
 	WORD $0xf940e7f4
 	WORD $0x17ffdbd6
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17ffe52c
 	WORD $0xaa0e03f4
 	WORD $0xf900bbe9
@@ -9627,7 +9627,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x926799c9
 	WORD $0xf900c128
 	WORD $0x17ffe3fc
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17fff16a
 	WORD $0xaa0e03f4
 	WORD $0xf90007f4
@@ -9635,7 +9635,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940d7ea
 	WORD $0xf940e7ee
 	WORD $0x17fff38e
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17ffedc1
 	WORD $0xf1000508
 	WORD $0x54008440
@@ -9663,7 +9663,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dfeb
 	WORD $0xf940e7f5
 	WORD $0x17ffe43b
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17ffeb07
 	WORD $0xaa1503f4
 	WORD $0xf900bbed
@@ -9743,7 +9743,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e9
 	WORD $0x92679929
 	WORD $0xf900c128
-	MOVD $·engine_rodata+42181(SB), R8
+	MOVD $·engine_rodata+42221(SB), R8
 	WORD $0xf900dbe8
 	WORD $0xf940cbe8
 	WORD $0xa919a3e9
@@ -9779,9 +9779,9 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dfec
 	WORD $0xf940e7ee
 	WORD $0x17ffe11e
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17fff236
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0xb9000928
 	WORD $0x17ffec18
 	WORD $0x92679988
@@ -9807,7 +9807,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17ffe85c
 	WORD $0xf940e7f4
 	WORD $0xf940dff5
-	MOVD $·engine_rodata+42072(SB), R12
+	MOVD $·engine_rodata+42112(SB), R12
 	WORD $0x17fffbe3
 	WORD $0x926799c8
 	WORD $0xa9143ff1
@@ -9827,7 +9827,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xb9416bec
 	WORD $0xf940a3f1
 	WORD $0x17fff5bd
-	MOVD $·engine_rodata+32544(SB), R8
+	MOVD $·engine_rodata+32584(SB), R8
 	WORD $0x17ffec77
 	WORD $0xaa0c03f4
 	WORD $0xb9014bed
@@ -9901,10 +9901,10 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dff5
 	WORD $0xf940e7f4
 	WORD $0x17ffef2a
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb50043b5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf940cbf5
 	WORD $0xf9401d08
@@ -9917,7 +9917,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf940cbf5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -9931,22 +9931,22 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf940e7e9
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4fb34d5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x91050134
 	WORD $0xf9404908
 	WORD $0x17ffdacc
-	MOVD $·engine_rodata+32544(SB), R8
+	MOVD $·engine_rodata+32584(SB), R8
 	WORD $0x17fffbff
 	WORD $0x52994009
 	WORD $0x72a77349
 	WORD $0x17fff9a8
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5004a95
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf940c7f5
 	WORD $0xf9401d08
@@ -9959,7 +9959,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf940c7f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -9973,11 +9973,11 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf940e7ee
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf940dfec
 	WORD $0xf9400115
 	WORD $0xb4fb2cf5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x910501d4
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -10017,7 +10017,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e9
 	WORD $0x92679929
 	WORD $0xf900c128
-	MOVD $·engine_rodata+42189(SB), R8
+	MOVD $·engine_rodata+42229(SB), R8
 	WORD $0xf900dbe8
 	WORD $0xf940cbe8
 	WORD $0xa919a3e9
@@ -10058,12 +10058,12 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17fff5bf
 	WORD $0xf940e7f4
 	WORD $0xf940dff5
-	MOVD $·engine_rodata+42088(SB), R12
+	MOVD $·engine_rodata+42128(SB), R12
 	WORD $0x17fffad6
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5003f15
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf940c7f5
 	WORD $0xf9401d08
@@ -10076,7 +10076,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf940c7f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -10090,11 +10090,11 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf940e7ee
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf940dfec
 	WORD $0xf9400115
 	WORD $0xb4fb1d75
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x910501d4
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -10150,10 +10150,10 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940dbeb
 	WORD $0xf940e7ec
 	WORD $0x17fff6f1
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5003455
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf940c7f5
 	WORD $0xf9401d08
@@ -10166,7 +10166,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf940c7f5
 	WORD $0x17fffef1
 	WORD $0xaa0c03f4
@@ -10175,9 +10175,9 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940c3ed
 	WORD $0xf940e7ec
 	WORD $0x17fff5a1
-	MOVD $·engine_rodata+10799(SB), R9
+	MOVD $·engine_rodata+10839(SB), R9
 	WORD $0x17ffdf54
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17fff647
 	MOVD $·engine_rodata+620(SB), R11
 	WORD $0x38694969
@@ -10187,7 +10187,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e9
 	WORD $0x92679929
 	WORD $0xf900c128
-	MOVD $·engine_rodata+42197(SB), R8
+	MOVD $·engine_rodata+42237(SB), R8
 	WORD $0xf900dbe8
 	WORD $0xf940cbe8
 	WORD $0xa919a3e9
@@ -10215,7 +10215,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17ffffeb
 	WORD $0xf940e7f4
 	WORD $0xf940dff5
-	MOVD $·engine_rodata+42104(SB), R12
+	MOVD $·engine_rodata+42144(SB), R12
 	WORD $0x17fffa2a
 	WORD $0xf900c3e9
 	WORD $0xb901a3ef
@@ -10414,7 +10414,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf900c128
 	WORD $0xf940abe9
 	WORD $0x17ffe3df
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf9404108
 	WORD $0x91050134
@@ -10424,10 +10424,10 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	CALL (R9)
 	WORD $0x17fffddb
 	WORD $0xf900dbf5
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5001f55
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf940dbf5
 	WORD $0xf9401d08
@@ -10440,7 +10440,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf940dbf5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -10454,11 +10454,11 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf940e7ee
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf940dfec
 	WORD $0xf9400115
 	WORD $0xb4faec75
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x910501d4
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -10474,7 +10474,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf940e7e9
 	WORD $0x92679929
 	WORD $0xf900c128
-	MOVD $·engine_rodata+42204(SB), R8
+	MOVD $·engine_rodata+42244(SB), R8
 	WORD $0xf900dbe8
 	WORD $0xf940cbe8
 	WORD $0xa919a3e9
@@ -10502,13 +10502,13 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x17ffffeb
 	WORD $0xf940e7f4
 	WORD $0xf940dff5
-	MOVD $·engine_rodata+42120(SB), R12
+	MOVD $·engine_rodata+42160(SB), R12
 	WORD $0x17fff901
 	WORD $0xf940e7f4
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
 	WORD $0x17fff56e
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf9404108
 	WORD $0x91050134
@@ -10541,7 +10541,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9001bf9
 	BL ·growOp3(SB)
 	WORD $0x17ffff26
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf9404108
 	WORD $0x91050134
@@ -10550,7 +10550,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17fffe00
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf9404108
 	WORD $0x91050134
@@ -10579,7 +10579,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0x54fff440
 	WORD $0xf940e7f7
 	WORD $0xf940d7f5
-	MOVD $·engine_rodata+42210(SB), R22
+	MOVD $·engine_rodata+42250(SB), R22
 	WORD $0x92679ae9
 	WORD $0xf900c128
 	WORD $0xf940cbe8
@@ -10663,7 +10663,7 @@ TEXT ·sqlite3Pragma(SB), $456-48
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
 	WORD $0x17fffca5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf940e7e9
 	WORD $0xf9404108
 	WORD $0x91050134
@@ -11291,7 +11291,7 @@ TEXT ·sqlite3FinishTrigger(SB), $168-32
 	WORD $0xf90013f7
 	BL ·sqlite3DbStrNDup(SB)
 	WORD $0xa945d7e9
-	MOVD $·engine_rodata+42695(SB), R22
+	MOVD $·engine_rodata+42735(SB), R22
 	WORD $0xf94043e8
 	WORD $0xf94057f7
 	WORD $0xf9004be0
@@ -11326,7 +11326,7 @@ TEXT ·sqlite3FinishTrigger(SB), $168-32
 	WORD $0xf9000ff6
 	BL ·sqlite3ChangeCookie(SB)
 	WORD $0xa947d7e8
-	MOVD $·engine_rodata+42770(SB), R22
+	MOVD $·engine_rodata+42810(SB), R22
 	WORD $0xf94057f7
 	WORD $0x910442f4
 	WORD $0xf90002e8
@@ -11376,7 +11376,7 @@ TEXT ·sqlite3FinishTrigger(SB), $168-32
 	WORD $0xaa1f03e9
 	WORD $0x17fffe1e
 	WORD $0xf94057f7
-	MOVD $·engine_rodata+42610(SB), R22
+	MOVD $·engine_rodata+42650(SB), R22
 	WORD $0x910441b4
 	WORD $0xf90001ab
 	WORD $0xf90007f4
@@ -11451,7 +11451,7 @@ TEXT ·sqlite3FinishTrigger(SB), $168-32
 	WORD $0x11000508
 	WORD $0xb90191c8
 	WORD $0xb40007b5
-	MOVD $·engine_rodata+5762(SB), R22
+	MOVD $·engine_rodata+5802(SB), R22
 	WORD $0x910441b4
 	WORD $0xaa0d03f7
 	WORD $0xf90007f4
@@ -11491,7 +11491,7 @@ TEXT ·sqlite3FinishTrigger(SB), $168-32
 	WORD $0x17ffffe9
 	WORD $0xf9400d48
 	WORD $0xf9400129
-	MOVD $·engine_rodata+42647(SB), R22
+	MOVD $·engine_rodata+42687(SB), R22
 	WORD $0xf94033f5
 	WORD $0xf94057f7
 	WORD $0xf9400508
@@ -12054,7 +12054,7 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	WORD $0xa905d7f6
 	WORD $0xf90037f8
 	WORD $0xf9003ff7
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xf90047f4
 	WORD $0xb9400128
 	WORD $0x35000d28
@@ -12158,10 +12158,10 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	WORD $0x91000529
 	WORD $0xf9003fe9
 	WORD $0x17ffffd0
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000df5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047f4
 	WORD $0x52800b15
 	WORD $0xf9402108
@@ -12175,7 +12175,7 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	WORD $0xf9403d08
 	WORD $0xf1015d1f
 	WORD $0x5400120d
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400508
 	WORD $0xf100051f
 	WORD $0x540001ab
@@ -12187,9 +12187,9 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	WORD $0xf9002bea
 	WORD $0xeb08013f
 	WORD $0x540005ca
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xb900191f
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047f4
 	WORD $0xf9403bf5
 	WORD $0xf9401108
@@ -12200,7 +12200,7 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	WORD $0xf9400fe0
 	WORD $0xf9003be0
 	WORD $0xb4000600
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047f4
 	WORD $0xf9403bf5
 	WORD $0xf9401d08
@@ -12226,12 +12226,12 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	MOVD $·engine_rodata+8(SB), R9
 	WORD $0xf9004d28
 	WORD $0x14000013
-	MOVD $·engine_rodata+4040(SB), R9
+	MOVD $·engine_rodata+4080(SB), R9
 	WORD $0x52800028
 	WORD $0xb9001928
 	WORD $0xf9400135
 	WORD $0xb5000635
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400908
 	WORD $0xb4fff9a8
 	MOVD $·engine_rodata+8(SB), R9
@@ -12241,7 +12241,7 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	WORD $0xeb08013f
 	WORD $0x54fff8cb
 	WORD $0xf9003bff
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb50002f5
 	WORD $0xf9403be0
@@ -12256,7 +12256,7 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	WORD $0xf94047f4
 	WORD $0x52800248
 	WORD $0x17ffff7c
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047f4
 	WORD $0xf9404108
 	WORD $0xaa0803e9
@@ -12264,7 +12264,7 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17ffff8a
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047f4
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -12273,17 +12273,17 @@ TEXT ·sqlite3TriggerSelectStep(SB), $136-48
 	CALL (R9)
 	WORD $0xf9403be0
 	WORD $0x17fffebd
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047f4
 	WORD $0xf9404908
 	WORD $0xaa0803e9
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4fff8b5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047f4
 	WORD $0xf9404108
 	WORD $0xaa0803e9
@@ -12357,7 +12357,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0x7100061f
 	WORD $0x540011ab
 	WORD $0xf94011b8
-	MOVD $·engine_rodata+9616(SB), R25
+	MOVD $·engine_rodata+9656(SB), R25
 	WORD $0x528f3622
 	WORD $0x2a1f03f3
 	MOVD $·engine_rodata+620(SB), R0
@@ -12455,7 +12455,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0xf9003bf8
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
-	MOVD $·engine_rodata+9616(SB), R25
+	MOVD $·engine_rodata+9656(SB), R25
 	WORD $0xa9493bef
 	WORD $0xa94ab7f5
 	WORD $0x528f3622
@@ -12551,7 +12551,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0x54ffed41
 	WORD $0x17ffff76
 	WORD $0xf90067f4
-	MOVD $·engine_rodata+43181(SB), R22
+	MOVD $·engine_rodata+43221(SB), R22
 	WORD $0xf94067f7
 	WORD $0xf801068f
 	WORD $0xa90ab7f5
@@ -12571,7 +12571,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0x54ffee00
 	WORD $0x6b16027f
 	WORD $0x54ffef21
-	MOVD $·engine_rodata+9876(SB), R22
+	MOVD $·engine_rodata+9916(SB), R22
 	WORD $0xaa0e03e3
 	WORD $0x394002c9
 	WORD $0x3940006a
@@ -12599,7 +12599,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0x528f3622
 	WORD $0xa946e3eb
 	WORD $0x72b3c6e2
-	MOVD $·engine_rodata+9616(SB), R25
+	MOVD $·engine_rodata+9656(SB), R25
 	WORD $0xf94067f4
 	WORD $0x52801be1
 	WORD $0xa9493bef
@@ -12764,7 +12764,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0xf94033eb
 	WORD $0xb9406bf6
 	WORD $0x72b3c6e2
-	MOVD $·engine_rodata+9616(SB), R25
+	MOVD $·engine_rodata+9656(SB), R25
 	WORD $0xf94067f4
 	WORD $0x52801be1
 	WORD $0xa9493bef
@@ -12800,7 +12800,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0xf94033eb
 	WORD $0x72b3c6e2
 	WORD $0xb9406bf6
-	MOVD $·engine_rodata+9616(SB), R25
+	MOVD $·engine_rodata+9656(SB), R25
 	WORD $0x52801be1
 	WORD $0xf94067f4
 	WORD $0xa9493bef
@@ -12836,7 +12836,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0x528f3622
 	WORD $0xb94063f6
 	WORD $0xa946e3eb
-	MOVD $·engine_rodata+9616(SB), R25
+	MOVD $·engine_rodata+9656(SB), R25
 	WORD $0x72b3c6e2
 	WORD $0x52801be1
 	WORD $0xf94067f4
@@ -12869,7 +12869,7 @@ TEXT ·sqlite3DropTrigger(SB), $200-32
 	WORD $0xf94033eb
 	WORD $0x528f3622
 	WORD $0xb9406bf6
-	MOVD $·engine_rodata+9616(SB), R25
+	MOVD $·engine_rodata+9656(SB), R25
 	WORD $0x72b3c6e2
 	WORD $0xf94067f4
 	WORD $0xa9493bef
@@ -13186,7 +13186,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xf900c128
 	WORD $0x382c4a1f
 	WORD $0x1280000c
-	MOVD $·engine_rodata+43851(SB), R19
+	MOVD $·engine_rodata+43891(SB), R19
 	WORD $0xaa1003f7
 	WORD $0x92679a88
 	WORD $0xf940c108
@@ -13364,7 +13364,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xaa0903e8
 	WORD $0xb9400133
 	WORD $0x34005f33
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0x9100210e
 	WORD $0x92679a88
 	WORD $0xf940c108
@@ -13400,7 +13400,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
 	WORD $0xa94863f9
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0xf94077f4
 	WORD $0xb94093f3
 	WORD $0xf9404fee
@@ -13442,7 +13442,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0x710005ff
 	WORD $0x54000e0b
 	WORD $0xf94011b3
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0x528f362c
 	WORD $0x2a1f03f1
 	WORD $0x52801bf8
@@ -13537,7 +13537,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xf9004bf3
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0xf9404bf3
 	WORD $0x528f362c
 	WORD $0xb9409bf1
@@ -13555,7 +13555,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0x1a9f0508
 	WORD $0x37006568
 	WORD $0xf94077f7
-	MOVD $·engine_rodata+43863(SB), R22
+	MOVD $·engine_rodata+43903(SB), R22
 	WORD $0x910042f4
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -13591,7 +13591,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0x17fffd73
 	WORD $0xf9417da8
 	WORD $0xb50055c8
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x35005648
 	WORD $0xf9401528
@@ -13609,7 +13609,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0x54ffee00
 	WORD $0x6b01023f
 	WORD $0x54fff521
-	MOVD $·engine_rodata+9876(SB), R1
+	MOVD $·engine_rodata+9916(SB), R1
 	WORD $0xaa0e03e2
 	WORD $0x39400029
 	WORD $0x3940004a
@@ -13630,7 +13630,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	BL ·host_poll(SB)
 	WORD $0xf94037e2
 	WORD $0xa94807f9
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0x528f362c
 	WORD $0x52801bf8
 	WORD $0xf94077f4
@@ -14005,7 +14005,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0x36ff88e0
 	WORD $0xaa1403f7
 	WORD $0xf8010696
-	MOVD $·engine_rodata+33361(SB), R22
+	MOVD $·engine_rodata+33401(SB), R22
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	WORD $0xf9000ff6
@@ -14066,7 +14066,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xf900e1a8
 	WORD $0x17fffc13
 	WORD $0xf94063f5
-	MOVD $·engine_rodata+33344(SB), R22
+	MOVD $·engine_rodata+33384(SB), R22
 	WORD $0xaa1403f7
 	WORD $0x91004294
 	WORD $0xf90007f4
@@ -14095,7 +14095,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0x528f362c
 	WORD $0xb9408be1
 	WORD $0xa947e7e0
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0x52801bf8
 	WORD $0x72b3c6ec
 	WORD $0xf94077f4
@@ -14108,7 +14108,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xf9405ff6
 	WORD $0xf940c108
 	WORD $0x17fffd7c
-	MOVD $·engine_rodata+9616(SB), R14
+	MOVD $·engine_rodata+9656(SB), R14
 	WORD $0x17fffd3c
 	WORD $0xb9402da8
 	WORD $0x321c0108
@@ -14126,7 +14126,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0x528f362c
 	WORD $0xb9408be1
 	WORD $0xa947e7e0
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0x52801bf8
 	WORD $0x72b3c6ec
 	WORD $0xf94077f4
@@ -14158,7 +14158,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xb9408be1
 	WORD $0x52801bf8
 	WORD $0x72b3c6ec
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0xf94077f4
 	WORD $0xf9404bf3
 	WORD $0xa94c3bf5
@@ -14229,7 +14229,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xb9408be1
 	WORD $0x528f362c
 	WORD $0x52801bf8
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0xf94077f4
 	WORD $0x72b3c6ec
 	WORD $0xa94c3bf5
@@ -14251,7 +14251,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xb90093f3
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
-	MOVD $·engine_rodata+9616(SB), R23
+	MOVD $·engine_rodata+9656(SB), R23
 	WORD $0xa94c3ff5
 	WORD $0xa94b5bec
 	WORD $0xb94093f3
@@ -14269,10 +14269,10 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	BL ·measureAllocationSize(SB)
 	WORD $0x17fffd3c
 	WORD $0xf9006ff0
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000a35
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94077e9
 	WORD $0xf9406ff5
 	WORD $0xf9401d08
@@ -14285,7 +14285,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf9406ff5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -14299,10 +14299,10 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf94077e9
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffa2b5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x91004134
 	WORD $0xf9404908
 	WORD $0x17fffd27
@@ -14347,7 +14347,7 @@ TEXT ·sqlite3Reindex(SB), $232-32
 	WORD $0xf9405ff6
 	WORD $0xf90037ff
 	WORD $0x17fffcf3
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94077e9
 	WORD $0xf9404108
 	WORD $0x91004134
@@ -14520,7 +14520,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0x710005df
 	WORD $0x54000e0b
 	WORD $0xf94011ad
-	MOVD $·engine_rodata+9616(SB), R16
+	MOVD $·engine_rodata+9656(SB), R16
 	WORD $0x528f3635
 	WORD $0x2a1f03ef
 	MOVD $·engine_rodata+620(SB), R17
@@ -14612,7 +14612,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xf90037ed
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
-	MOVD $·engine_rodata+9616(SB), R16
+	MOVD $·engine_rodata+9656(SB), R16
 	WORD $0xa9485ff8
 	WORD $0x528f3635
 	WORD $0xf94037ed
@@ -14662,7 +14662,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0x54004d20
 	WORD $0xb9407948
 	WORD $0xb9403997
-	MOVD $·engine_rodata+15930(SB), R25
+	MOVD $·engine_rodata+15970(SB), R25
 	WORD $0xf9400018
 	WORD $0xaa0c03f5
 	WORD $0x2a090108
@@ -14771,7 +14771,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0x54004100
 	WORD $0xb9407968
 	WORD $0xb9403997
-	MOVD $·engine_rodata+15934(SB), R25
+	MOVD $·engine_rodata+15974(SB), R25
 	WORD $0xf9400158
 	WORD $0xaa0c03f5
 	WORD $0x2a090108
@@ -14913,7 +14913,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0x54ffd160
 	WORD $0x6b1601ff
 	WORD $0x54ffd881
-	MOVD $·engine_rodata+9876(SB), R22
+	MOVD $·engine_rodata+9916(SB), R22
 	WORD $0xaa1803f9
 	WORD $0x394002c9
 	WORD $0x3940032a
@@ -14936,7 +14936,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0x528f3635
 	WORD $0xa94637f6
 	WORD $0x72b3c6f5
-	MOVD $·engine_rodata+9616(SB), R16
+	MOVD $·engine_rodata+9656(SB), R16
 	WORD $0xf9404ff4
 	WORD $0x52801bf3
 	WORD $0xa9485ff8
@@ -14989,7 +14989,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0x17fffde9
 	WORD $0xf9417da8
 	WORD $0xb5003928
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x350039c8
 	WORD $0xf9401528
@@ -15075,7 +15075,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xa948b7f7
 	WORD $0x17ffffde
 	WORD $0xaa1403e8
-	MOVD $·engine_rodata+33344(SB), R22
+	MOVD $·engine_rodata+33384(SB), R22
 	WORD $0x91010294
 	WORD $0x9100c117
 	WORD $0xaa0c03f5
@@ -15087,7 +15087,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0x17ffffaa
 	WORD $0xf9404ff7
 	WORD $0xf94043e8
-	MOVD $·engine_rodata+33361(SB), R22
+	MOVD $·engine_rodata+33401(SB), R22
 	WORD $0xf94057f5
 	WORD $0xf8030ee8
 	WORD $0x910042f4
@@ -15317,7 +15317,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xb94063f6
 	WORD $0xf9402feb
 	WORD $0x72b3c6f5
-	MOVD $·engine_rodata+9616(SB), R16
+	MOVD $·engine_rodata+9656(SB), R16
 	WORD $0xf9404ff4
 	WORD $0x52801bf3
 	WORD $0xa9485ff8
@@ -15343,7 +15343,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xb94063f6
 	WORD $0xf9402feb
 	WORD $0x72b3c6f5
-	MOVD $·engine_rodata+9616(SB), R16
+	MOVD $·engine_rodata+9656(SB), R16
 	WORD $0xf9404ff4
 	WORD $0x52801bf3
 	WORD $0xa9485ff8
@@ -15371,7 +15371,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xf9402feb
 	WORD $0x72b3c6f5
 	WORD $0xb94063f6
-	MOVD $·engine_rodata+9616(SB), R16
+	MOVD $·engine_rodata+9656(SB), R16
 	WORD $0x52801bf3
 	WORD $0xf9404ff4
 	WORD $0xa9485ff8
@@ -15415,7 +15415,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xf9402feb
 	WORD $0x528f3635
 	WORD $0xb94063f6
-	MOVD $·engine_rodata+9616(SB), R16
+	MOVD $·engine_rodata+9656(SB), R16
 	WORD $0x72b3c6f5
 	WORD $0xf9404ff4
 	WORD $0xa9485ff8
@@ -15443,10 +15443,10 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xa94953ed
 	WORD $0xf94057ec
 	WORD $0x17fffbe4
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000715
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404fe9
 	WORD $0xf94047f5
 	WORD $0xf9401d08
@@ -15459,7 +15459,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94047f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -15473,11 +15473,11 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xa94953ed
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf94057ec
 	WORD $0xf9400115
 	WORD $0xb4ff77b5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x91010294
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -15496,7 +15496,7 @@ TEXT ·sqlite3Analyze(SB), $168-32
 	WORD $0xf94057ec
 	WORD $0xa94953ed
 	WORD $0x17ffff02
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404fe9
 	WORD $0xf9404108
 	WORD $0x91010134
@@ -15656,7 +15656,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0x710005df
 	WORD $0x54000e2b
 	WORD $0xf94012b0
-	MOVD $·engine_rodata+9616(SB), R17
+	MOVD $·engine_rodata+9656(SB), R17
 	WORD $0x528f3636
 	WORD $0xf9404fed
 	WORD $0x2a1f03ef
@@ -15749,7 +15749,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xf9003bf0
 	WORD $0xf90007f4
 	BL ·host_poll(SB)
-	MOVD $·engine_rodata+9616(SB), R17
+	MOVD $·engine_rodata+9656(SB), R17
 	WORD $0xa949dfed
 	WORD $0x528f3636
 	WORD $0xf9403bf0
@@ -15783,7 +15783,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0x350009a0
 	WORD $0xf94067e8
 	WORD $0xf94053f6
-	MOVD $·engine_rodata+9387(SB), R23
+	MOVD $·engine_rodata+9427(SB), R23
 	WORD $0xf9405bf5
 	WORD $0x9101c114
 	WORD $0xaa1603f8
@@ -15846,7 +15846,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xf900c128
 	WORD $0xf94053e8
 	WORD $0xaa0c03f7
-	MOVD $·engine_rodata+44254(SB), R22
+	MOVD $·engine_rodata+44294(SB), R22
 	WORD $0xf8040ee8
 	WORD $0xf9405bf5
 	WORD $0x9100c2f4
@@ -15904,7 +15904,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0x54ffe3a0
 	WORD $0x6b1801ff
 	WORD $0x54ffeac1
-	MOVD $·engine_rodata+9876(SB), R24
+	MOVD $·engine_rodata+9916(SB), R24
 	WORD $0xaa0d03f9
 	WORD $0x39400309
 	WORD $0x3940032a
@@ -15927,7 +15927,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0x528f3636
 	WORD $0xa946c3f8
 	WORD $0x72b3c6f6
-	MOVD $·engine_rodata+9616(SB), R17
+	MOVD $·engine_rodata+9656(SB), R17
 	WORD $0xf94067ec
 	WORD $0x52801bf4
 	WORD $0xa949dfed
@@ -15945,7 +15945,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0x17ffff21
 	WORD $0xf9417ea8
 	WORD $0xb5004e48
-	MOVD $·engine_rodata+3600(SB), R10
+	MOVD $·engine_rodata+3640(SB), R10
 	WORD $0xf94067e9
 	WORD $0xb9400148
 	WORD $0x35004e88
@@ -15967,7 +15967,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0x8b081528
 	WORD $0x17fffe59
 	WORD $0xf94067f7
-	MOVD $·engine_rodata+44313(SB), R22
+	MOVD $·engine_rodata+44353(SB), R22
 	WORD $0xf8040ef8
 	WORD $0x17ffff82
 	WORD $0x79c06ec8
@@ -16014,7 +16014,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xf900c128
 	WORD $0xaa0a03f7
 	WORD $0x7100059f
-	MOVD $·engine_rodata+44340(SB), R22
+	MOVD $·engine_rodata+44380(SB), R22
 	WORD $0xf8040eed
 	WORD $0x1a9f17e8
 	WORD $0x9100c2f4
@@ -16031,7 +16031,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xf90013f7
 	BL ·sqlite3NestedParse(SB)
 	WORD $0xa949a3e9
-	MOVD $·engine_rodata+44524(SB), R22
+	MOVD $·engine_rodata+44564(SB), R22
 	WORD $0xf9403ff7
 	WORD $0xf9405bf5
 	WORD $0xa90022e9
@@ -16048,7 +16048,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	BL ·sqlite3NestedParse(SB)
 	WORD $0xf9403fe8
 	WORD $0xf9405ff5
-	MOVD $·engine_rodata+33838(SB), R22
+	MOVD $·engine_rodata+33878(SB), R22
 	WORD $0xf9404ff7
 	WORD $0x9100c114
 	WORD $0xf90007f4
@@ -16058,7 +16058,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	BL ·sqlite3FindTable(SB)
 	WORD $0xb4000200
 	WORD $0xa9492be8
-	MOVD $·engine_rodata+44829(SB), R22
+	MOVD $·engine_rodata+44869(SB), R22
 	WORD $0xf94067f7
 	WORD $0xf94053e9
 	WORD $0xf9405bf5
@@ -16075,7 +16075,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0x710006df
 	WORD $0x54000220
 	WORD $0xa949a3e9
-	MOVD $·engine_rodata+44887(SB), R22
+	MOVD $·engine_rodata+44927(SB), R22
 	WORD $0xf94067f7
 	WORD $0xf9403bea
 	WORD $0xf9405bf5
@@ -16144,7 +16144,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	BL ·renameReloadSchema(SB)
 	WORD $0xf94067e8
 	WORD $0xf9405bf5
-	MOVD $·engine_rodata+45152(SB), R24
+	MOVD $·engine_rodata+45192(SB), R24
 	WORD $0xf9404ff6
 	WORD $0xb94063f7
 	WORD $0x2a1f03f9
@@ -16356,7 +16356,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xb9406bf8
 	WORD $0xf94033eb
 	WORD $0x72b3c6f6
-	MOVD $·engine_rodata+9616(SB), R17
+	MOVD $·engine_rodata+9656(SB), R17
 	WORD $0xf94067ec
 	WORD $0x52801bf4
 	WORD $0xa949dfed
@@ -16382,7 +16382,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xb9406bf8
 	WORD $0xf94033eb
 	WORD $0x72b3c6f6
-	MOVD $·engine_rodata+9616(SB), R17
+	MOVD $·engine_rodata+9656(SB), R17
 	WORD $0xf94067ec
 	WORD $0x52801bf4
 	WORD $0xa949dfed
@@ -16410,7 +16410,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xf94033eb
 	WORD $0x72b3c6f6
 	WORD $0xb9406bf8
-	MOVD $·engine_rodata+9616(SB), R17
+	MOVD $·engine_rodata+9656(SB), R17
 	WORD $0x52801bf4
 	WORD $0xf94067ec
 	WORD $0xa949dfed
@@ -16467,7 +16467,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xf94033eb
 	WORD $0x528f3636
 	WORD $0xb9406bf8
-	MOVD $·engine_rodata+9616(SB), R17
+	MOVD $·engine_rodata+9656(SB), R17
 	WORD $0x72b3c6f6
 	WORD $0xf94067ec
 	WORD $0xa949dfed
@@ -16561,10 +16561,10 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xf9000ff6
 	BL ·measureAllocationSize(SB)
 	WORD $0x17fffea2
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb50007f5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94067e9
 	WORD $0xf94053f5
 	WORD $0xf9401d08
@@ -16577,7 +16577,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94053f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -16590,10 +16590,10 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffcfb5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94067e9
 	WORD $0xf9404908
 	WORD $0x9101c134
@@ -16621,7 +16621,7 @@ TEXT ·sqlite3AlterRenameTable(SB), $200-32
 	WORD $0x540002cd
 	WORD $0x52800328
 	WORD $0x17fffeaa
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94067e9
 	WORD $0xf9404108
 	WORD $0x9101c134
@@ -16718,7 +16718,7 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0x3940c1a8
 	WORD $0x37381328
 	WORD $0xf85f018f
-	MOVD $·engine_rodata+35869(SB), R17
+	MOVD $·engine_rodata+35909(SB), R17
 	MOVD $·engine_rodata+620(SB), R16
 	WORD $0xaa0f03f3
 	WORD $0x92679ae8
@@ -16746,9 +16746,9 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0xa94a33eb
 	WORD $0xa94b5ff5
 	WORD $0x17ffffe7
-	MOVD $·engine_rodata+45542(SB), R22
+	MOVD $·engine_rodata+45582(SB), R22
 	WORD $0x14000055
-	MOVD $·engine_rodata+45574(SB), R22
+	MOVD $·engine_rodata+45614(SB), R22
 	WORD $0x14000052
 	WORD $0xf9003fff
 	WORD $0x17ffffc4
@@ -16757,7 +16757,7 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0x6b0a013f
 	WORD $0x54fffc40
 	WORD $0x92679af1
-	MOVD $·engine_rodata+34564(SB), R19
+	MOVD $·engine_rodata+34604(SB), R19
 	WORD $0xaa0f03f4
 	WORD $0xf900c228
 	WORD $0xf940c228
@@ -16791,7 +16791,7 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0x6b0a013f
 	WORD $0x54fffd00
 	WORD $0x92679af1
-	MOVD $·engine_rodata+35877(SB), R19
+	MOVD $·engine_rodata+35917(SB), R19
 	WORD $0xaa0f03f4
 	WORD $0xf900c228
 	WORD $0xf940c228
@@ -16821,8 +16821,8 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0xa94b5ff5
 	WORD $0x17ffffe6
 	WORD $0x92679ae9
-	MOVD $·engine_rodata+45601(SB), R10
-	MOVD $·engine_rodata+46289(SB), R22
+	MOVD $·engine_rodata+45641(SB), R10
+	MOVD $·engine_rodata+46329(SB), R22
 	WORD $0xf900c128
 	WORD $0xa9003eea
 	WORD $0x9100c2f4
@@ -16960,7 +16960,7 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0xf94047e9
 	WORD $0x9100c2f4
 	WORD $0xf9000ae0
-	MOVD $·engine_rodata+45790(SB), R22
+	MOVD $·engine_rodata+45830(SB), R22
 	WORD $0xf90002e9
 	WORD $0xb9000ae8
 	WORD $0xb9001ae8
@@ -17093,7 +17093,7 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0x3940c928
 	WORD $0x3607df28
 	WORD $0x784272a8
-	MOVD $·engine_rodata+45936(SB), R22
+	MOVD $·engine_rodata+45976(SB), R22
 	WORD $0x9100c2f4
 	WORD $0x321b0108
 	WORD $0x780272a8
@@ -17109,11 +17109,11 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0xb4ffe228
 	WORD $0xb4ffe216
 	WORD $0xf94047e8
-	MOVD $·engine_rodata+45605(SB), R10
+	MOVD $·engine_rodata+45645(SB), R10
 	WORD $0xf9000ae9
 	WORD $0x9100c2f4
 	WORD $0xf9003ff6
-	MOVD $·engine_rodata+46315(SB), R22
+	MOVD $·engine_rodata+46355(SB), R22
 	WORD $0xa90022ea
 	WORD $0xf9405ff7
 	WORD $0xf90007f4
@@ -17126,9 +17126,9 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0x17ffff03
 	WORD $0x3637e34e
 	WORD $0xa948a3ea
-	MOVD $·engine_rodata+45763(SB), R9
+	MOVD $·engine_rodata+45803(SB), R9
 	WORD $0xf9405bf5
-	MOVD $·engine_rodata+46315(SB), R22
+	MOVD $·engine_rodata+46355(SB), R22
 	WORD $0x9100c2f4
 	WORD $0xa9002ae9
 	WORD $0xf9000ae8
@@ -17141,9 +17141,9 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0xaa1f03f6
 	WORD $0x17fffee8
 	WORD $0xf94047e8
-	MOVD $·engine_rodata+45664(SB), R10
+	MOVD $·engine_rodata+45704(SB), R10
 	WORD $0xf9000ae9
-	MOVD $·engine_rodata+46315(SB), R22
+	MOVD $·engine_rodata+46355(SB), R22
 	WORD $0x9100c2f4
 	WORD $0xa90022ea
 	WORD $0xf9405ff7
@@ -17231,10 +17231,10 @@ TEXT ·sqlite3AlterFinishAddColumn(SB), $200-24
 	WORD $0xf94043f6
 	WORD $0x17ffff51
 	WORD $0xa948a3eb
-	MOVD $·engine_rodata+45717(SB), R10
+	MOVD $·engine_rodata+45757(SB), R10
 	WORD $0xf9003ff5
 	WORD $0xa94b5ff5
-	MOVD $·engine_rodata+46315(SB), R22
+	MOVD $·engine_rodata+46355(SB), R22
 	WORD $0x9100c134
 	WORD $0xa9002d2a
 	WORD $0xf9000928
@@ -17414,7 +17414,7 @@ TEXT ·sqlite3AlterBeginAddColumn(SB), $184-24
 	WORD $0xf9000ff6
 	BL ·sqlite3DbMallocZero(SB)
 	WORD $0xa948a3e9
-	MOVD $·engine_rodata+46417(SB), R22
+	MOVD $·engine_rodata+46457(SB), R22
 	WORD $0xf94057f5
 	WORD $0xf9405ff7
 	WORD $0xf9400108
@@ -17698,7 +17698,7 @@ TEXT ·sqlite3AlterBeginAddColumn(SB), $184-24
 	WORD $0xb201c3ef
 	WORD $0xf280200e
 	WORD $0x17ffff07
-	MOVD $·engine_rodata+46353(SB), R22
+	MOVD $·engine_rodata+46393(SB), R22
 	WORD $0xaa1403f7
 	WORD $0x91004294
 	WORD $0xaa0903f5
@@ -17739,7 +17739,7 @@ TEXT ·sqlite3AlterBeginAddColumn(SB), $184-24
 	WORD $0xb9404108
 	WORD $0xb9004148
 	WORD $0x17ffffe3
-	MOVD $·engine_rodata+46387(SB), R22
+	MOVD $·engine_rodata+46427(SB), R22
 	WORD $0xaa1403f7
 	WORD $0x91004294
 	WORD $0xaa0903f5
@@ -18142,8 +18142,8 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	WORD $0xf94077f6
 	WORD $0x350045e0
 	WORD $0x3940fd68
-	MOVD $·engine_rodata+33273(SB), R9
-	MOVD $·engine_rodata+46677(SB), R10
+	MOVD $·engine_rodata+33313(SB), R9
+	MOVD $·engine_rodata+46717(SB), R10
 	WORD $0x7100091f
 	WORD $0x9a9f0129
 	WORD $0x7100051f
@@ -18251,11 +18251,11 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	WORD $0xf9407ff5
 	WORD $0xf94087f4
 	WORD $0x17ffffe5
-	MOVD $·engine_rodata+46709(SB), R9
+	MOVD $·engine_rodata+46749(SB), R9
 	WORD $0xaa1403f7
 	WORD $0xf940016a
 	WORD $0xa98322e9
-	MOVD $·engine_rodata+46746(SB), R22
+	MOVD $·engine_rodata+46786(SB), R22
 	WORD $0x910082f4
 	WORD $0xf9000aea
 	WORD $0xf90007f4
@@ -18352,7 +18352,7 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	WORD $0x17ffffe6
 	WORD $0x92679a89
 	WORD $0xf900c128
-	MOVD $·engine_rodata+46457(SB), R24
+	MOVD $·engine_rodata+46497(SB), R24
 	WORD $0x91014294
 	WORD $0xaa1303f6
 	WORD $0xaa0003f7
@@ -18417,7 +18417,7 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	WORD $0xf90013f7
 	BL ·renameFixQuotes(SB)
 	WORD $0xa94da7e8
-	MOVD $·engine_rodata+46538(SB), R22
+	MOVD $·engine_rodata+46578(SB), R22
 	WORD $0xf94087f7
 	WORD $0xf9407ff5
 	WORD $0xf9400108
@@ -18445,7 +18445,7 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	BL ·renameReloadSchema(SB)
 	WORD $0xf94087e8
 	WORD $0xf9407ff5
-	MOVD $·engine_rodata+46659(SB), R24
+	MOVD $·engine_rodata+46699(SB), R24
 	WORD $0xf94073f6
 	WORD $0xb940bbf7
 	WORD $0x52800039
@@ -18660,13 +18660,13 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	WORD $0x0b090229
 	WORD $0x4b0a0139
 	WORD $0x17ffff9b
-	MOVD $·engine_rodata+38896(SB), R9
-	MOVD $·engine_rodata+8365(SB), R10
+	MOVD $·engine_rodata+38936(SB), R9
+	MOVD $·engine_rodata+8405(SB), R10
 	WORD $0x7200011f
 	WORD $0xf9406be8
 	WORD $0xaa0d03f7
 	WORD $0x9a89014b
-	MOVD $·engine_rodata+46462(SB), R22
+	MOVD $·engine_rodata+46502(SB), R22
 	WORD $0xa98322eb
 	WORD $0x910082f4
 	WORD $0xf90007f4
@@ -18694,7 +18694,7 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	WORD $0x140001b8
 	WORD $0xf9406be8
 	WORD $0xaa0d03f7
-	MOVD $·engine_rodata+46490(SB), R22
+	MOVD $·engine_rodata+46530(SB), R22
 	WORD $0xf8030ee8
 	WORD $0x17ffffe3
 	WORD $0x92679a89
@@ -18813,7 +18813,7 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	WORD $0x17ffffe7
 	WORD $0x92679a89
 	WORD $0xaa1403f7
-	MOVD $·engine_rodata+46436(SB), R22
+	MOVD $·engine_rodata+46476(SB), R22
 	WORD $0xf900c128
 	WORD $0xf94073e8
 	WORD $0xf8030ee8
@@ -18990,7 +18990,7 @@ TEXT ·sqlite3AlterDropColumn(SB), $264-32
 	WORD $0xb940c3eb
 	WORD $0xf94087f4
 	WORD $0x17ffff86
-	MOVD $·engine_rodata+32544(SB), R9
+	MOVD $·engine_rodata+32584(SB), R9
 	WORD $0x17ffff15
 	WORD $0xf1000508
 	WORD $0x54000b00
@@ -19167,8 +19167,8 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	WORD $0xf94057ec
 	WORD $0x35001360
 	WORD $0x3940fd88
-	MOVD $·engine_rodata+33273(SB), R9
-	MOVD $·engine_rodata+46677(SB), R10
+	MOVD $·engine_rodata+33313(SB), R9
+	MOVD $·engine_rodata+46717(SB), R10
 	WORD $0x7100091f
 	WORD $0x9a9f0129
 	WORD $0x7100051f
@@ -19302,9 +19302,9 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	WORD $0x17ffffe2
 	WORD $0xf94067f7
 	WORD $0xf940018a
-	MOVD $·engine_rodata+46691(SB), R9
+	MOVD $·engine_rodata+46731(SB), R9
 	WORD $0xf9405ff5
-	MOVD $·engine_rodata+46746(SB), R22
+	MOVD $·engine_rodata+46786(SB), R22
 	WORD $0x910102f4
 	WORD $0xa90022e9
 	WORD $0xf9000aea
@@ -19613,7 +19613,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	WORD $0x784272a8
 	WORD $0x710005bf
 	MOVD $·engine_rodata+411(SB), R9
-	MOVD $·engine_rodata+45193(SB), R22
+	MOVD $·engine_rodata+45233(SB), R22
 	WORD $0x910102f4
 	WORD $0x321b0108
 	WORD $0x780272a8
@@ -19636,7 +19636,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	WORD $0x54001660
 	WORD $0xf9405ff5
 	MOVD $·engine_rodata+411(SB), R9
-	MOVD $·engine_rodata+45368(SB), R22
+	MOVD $·engine_rodata+45408(SB), R22
 	WORD $0x910102f4
 	WORD $0xf90006e9
 	WORD $0xb90012ff
@@ -19647,7 +19647,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	BL ·sqlite3NestedParse(SB)
 	WORD $0xf94067f7
 	WORD $0xf94047e8
-	MOVD $·engine_rodata+46764(SB), R22
+	MOVD $·engine_rodata+46804(SB), R22
 	WORD $0xf9405ff5
 	WORD $0x910102f4
 	WORD $0xa90022e8
@@ -19657,7 +19657,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	WORD $0xf90013f7
 	BL ·sqlite3NestedParse(SB)
 	WORD $0xf94067f7
-	MOVD $·engine_rodata+46911(SB), R22
+	MOVD $·engine_rodata+46951(SB), R22
 	WORD $0xf9405ff5
 	WORD $0x910102f4
 	WORD $0xf90007f4
@@ -19682,7 +19682,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	WORD $0xb40018c0
 	WORD $0xf94067e8
 	WORD $0xf9405ff5
-	MOVD $·engine_rodata+47062(SB), R24
+	MOVD $·engine_rodata+47102(SB), R24
 	WORD $0xf94057f6
 	WORD $0xf94043f7
 	WORD $0xf90053e0
@@ -19697,7 +19697,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	WORD $0xf94067e8
 	WORD $0xa94a5bf7
 	WORD $0xf9405ff5
-	MOVD $·engine_rodata+47074(SB), R24
+	MOVD $·engine_rodata+47114(SB), R24
 	WORD $0x91010114
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -19710,7 +19710,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	MOVD $·engine_rodata+1349(SB), R9
 	WORD $0xf94067f7
 	WORD $0xf9405ff5
-	MOVD $·engine_rodata+47084(SB), R22
+	MOVD $·engine_rodata+47124(SB), R22
 	WORD $0xf9400108
 	WORD $0x910102f4
 	WORD $0x39400108
@@ -19736,7 +19736,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	BL ·sqlite3NestedParse(SB)
 	WORD $0xf94057e8
 	WORD $0xf94067f7
-	MOVD $·engine_rodata+47266(SB), R22
+	MOVD $·engine_rodata+47306(SB), R22
 	WORD $0xf9403be9
 	WORD $0xf9405ff5
 	WORD $0xf9400108
@@ -19765,7 +19765,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	BL ·renameReloadSchema(SB)
 	WORD $0xf94067e8
 	WORD $0xf9405ff5
-	MOVD $·engine_rodata+45152(SB), R24
+	MOVD $·engine_rodata+45192(SB), R24
 	WORD $0xf94047f6
 	WORD $0xb9406bf7
 	WORD $0x52800039
@@ -19803,7 +19803,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	BL ·sqlite3DbFreeNN(SB)
 	WORD $0x17fffe13
 	WORD $0xf90006e8
-	MOVD $·engine_rodata+46764(SB), R22
+	MOVD $·engine_rodata+46804(SB), R22
 	WORD $0x17ffff67
 	WORD $0x38694969
 	WORD $0x3870496a
@@ -19859,7 +19859,7 @@ TEXT ·sqlite3AlterRenameColumn(SB), $200-40
 	WORD $0x17ffffe5
 	WORD $0x92679ae9
 	WORD $0xaa1703f4
-	MOVD $·engine_rodata+46436(SB), R22
+	MOVD $·engine_rodata+46476(SB), R22
 	WORD $0xf900c128
 	WORD $0xf94053e8
 	WORD $0xf8040688
@@ -20029,7 +20029,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0xf9404ff5
 	WORD $0xf94057f7
 	WORD $0x92679a89
-	MOVD $·engine_rodata+47397(SB), R22
+	MOVD $·engine_rodata+47437(SB), R22
 	WORD $0xf900c128
 	WORD $0x382c481f
 	WORD $0xf8030680
@@ -20053,7 +20053,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0xf90002c8
 	WORD $0xf9403fe9
 	WORD $0xf9401148
-	MOVD $·engine_rodata+47400(SB), R22
+	MOVD $·engine_rodata+47440(SB), R22
 	WORD $0xf9404bf5
 	WORD $0xf94057f7
 	WORD $0x9100c154
@@ -20106,7 +20106,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0x35fffe40
 	WORD $0xf94057f7
 	WORD $0xf9404ff5
-	MOVD $·engine_rodata+5894(SB), R22
+	MOVD $·engine_rodata+5934(SB), R22
 	WORD $0xb9402ae8
 	WORD $0x9100c2f4
 	WORD $0xb90002e8
@@ -20131,7 +20131,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0x17ffff7c
 	WORD $0xf9404ff5
 	WORD $0xf94057f7
-	MOVD $·engine_rodata+47397(SB), R22
+	MOVD $·engine_rodata+47437(SB), R22
 	WORD $0xf8030680
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -20172,7 +20172,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0x17ffff52
 	WORD $0xf9417ea8
 	WORD $0xb5001508
-	MOVD $·engine_rodata+3600(SB), R10
+	MOVD $·engine_rodata+3640(SB), R10
 	WORD $0xb9400148
 	WORD $0x35001648
 	WORD $0xf9401548
@@ -20187,7 +20187,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0xf9417ea8
 	WORD $0xb50013e8
 	WORD $0xf90047e0
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x350019a8
 	WORD $0xf9401528
@@ -20255,7 +20255,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0x34000248
 	WORD $0xf94057f7
 	WORD $0xf803069f
-	MOVD $·engine_rodata+47397(SB), R22
+	MOVD $·engine_rodata+47437(SB), R22
 	WORD $0x17ffff6a
 	WORD $0xf940e2a0
 	WORD $0xb50007a0
@@ -20350,10 +20350,10 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	BL ·measureAllocationSize(SB)
 	WORD $0xf94047e0
 	WORD $0x17ffff12
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000a75
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94057e9
 	WORD $0xf94047f5
 	WORD $0xf9401d08
@@ -20366,7 +20366,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94047f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -20380,17 +20380,17 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf94057e9
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffd915
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x9100c134
 	WORD $0xf9404908
 	WORD $0x17ffff28
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000655
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94057e9
 	WORD $0xf94043f5
 	WORD $0xf9401d08
@@ -20403,7 +20403,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94043f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -20416,15 +20416,15 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffe2f5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94057e9
 	WORD $0xf9404908
 	WORD $0x9100c134
 	WORD $0x17ffff0d
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94057e9
 	WORD $0xf9404108
 	WORD $0x9100c134
@@ -20433,7 +20433,7 @@ TEXT ·sqlite3AlterDropConstraint(SB), $168-40
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17ffffa5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94057e9
 	WORD $0xf9404108
 	WORD $0x9100c134
@@ -20484,8 +20484,8 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	WORD $0x54000d21
 	WORD $0x2a1f03eb
 	WORD $0x3940fc08
-	MOVD $·engine_rodata+33273(SB), R9
-	MOVD $·engine_rodata+46677(SB), R10
+	MOVD $·engine_rodata+33313(SB), R9
+	MOVD $·engine_rodata+46717(SB), R10
 	WORD $0x7100091f
 	WORD $0x9a9f0129
 	WORD $0x7100051f
@@ -20533,7 +20533,7 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	BL ·alterFindCol(SB)
 	WORD $0x35fffd60
 	WORD $0xa948a3f7
-	MOVD $·engine_rodata+47750(SB), R22
+	MOVD $·engine_rodata+47790(SB), R22
 	WORD $0xf9403bea
 	WORD $0xf9400109
 	WORD $0xb9411948
@@ -20555,8 +20555,8 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	WORD $0xf9003fe0
 	WORD $0x14000075
 	WORD $0xf940000a
-	MOVD $·engine_rodata+46726(SB), R9
-	MOVD $·engine_rodata+46746(SB), R22
+	MOVD $·engine_rodata+46766(SB), R9
+	MOVD $·engine_rodata+46786(SB), R22
 	WORD $0x910102f4
 	WORD $0xa90022e9
 	WORD $0xf9000aea
@@ -20718,7 +20718,7 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	WORD $0xf9400148
 	WORD $0x52800269
 	WORD $0xf9403bf5
-	MOVD $·engine_rodata+47518(SB), R22
+	MOVD $·engine_rodata+47558(SB), R22
 	WORD $0x910102f4
 	WORD $0xb940096a
 	WORD $0xf940016b
@@ -20732,7 +20732,7 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	WORD $0xf90013f7
 	BL ·sqlite3NestedParse(SB)
 	WORD $0xa946d7e9
-	MOVD $·engine_rodata+47599(SB), R22
+	MOVD $·engine_rodata+47639(SB), R22
 	WORD $0xf94047f7
 	WORD $0xf9402fea
 	WORD $0xf9400129
@@ -20770,7 +20770,7 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	WORD $0x17ffffc8
 	WORD $0xf9417ea8
 	WORD $0xb50002a8
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x35000348
 	WORD $0xf9401528
@@ -20798,10 +20798,10 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	WORD $0xf94037ea
 	WORD $0xf94047f7
 	WORD $0x17ffffaa
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000515
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047e9
 	WORD $0xf9403ff5
 	WORD $0xf9401d08
@@ -20814,7 +20814,7 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf9403ff5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -20827,15 +20827,15 @@ TEXT ·sqlite3AlterSetNotNull(SB), $168-40
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffdf95
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047e9
 	WORD $0xf9404908
 	WORD $0x91010134
 	WORD $0x17ffffc0
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94047e9
 	WORD $0xf9404108
 	WORD $0x91010134
@@ -20922,7 +20922,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0xb900e2a8
 	WORD $0x910362a8
 	WORD $0xaa0c03f4
-	MOVD $·engine_rodata+48120(SB), R22
+	MOVD $·engine_rodata+48160(SB), R22
 	WORD $0xaa0b03f5
 	WORD $0xaa0c03f7
 	WORD $0xf8030688
@@ -20944,7 +20944,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0x937b7d68
 	WORD $0xf9400149
 	WORD $0xf9405ff5
-	MOVD $·engine_rodata+48144(SB), R22
+	MOVD $·engine_rodata+48184(SB), R22
 	WORD $0x9100c2f4
 	WORD $0xf90053eb
 	WORD $0xf8686988
@@ -21015,7 +21015,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0xa900fd3f
 	WORD $0xf9400168
 	WORD $0xf9404be9
-	MOVD $·engine_rodata+48243(SB), R22
+	MOVD $·engine_rodata+48283(SB), R22
 	WORD $0x9100c2f4
 	WORD $0xa90026e8
 	WORD $0xf90007f4
@@ -21345,7 +21345,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0xb9019168
 	WORD $0xb4ffecf5
 	WORD $0xf94067f7
-	MOVD $·engine_rodata+5762(SB), R22
+	MOVD $·engine_rodata+5802(SB), R22
 	WORD $0x9100c154
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -21405,7 +21405,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0x17fffef6
 	WORD $0xf9417da8
 	WORD $0xb5001c68
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x35001d48
 	WORD $0xf9401528
@@ -21596,10 +21596,10 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0x17fffde1
 	WORD $0xf9417ea8
 	WORD $0xb5001188
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xb9400108
 	WORD $0x35001208
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94067e9
 	WORD $0xf94047f5
 	WORD $0xf9401508
@@ -21639,10 +21639,10 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0xf9404fee
 	WORD $0xf94067eb
 	WORD $0x17fffdf2
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb50009b5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94067e9
 	WORD $0xf9404bf5
 	WORD $0xf9401d08
@@ -21655,7 +21655,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf9404bf5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -21669,12 +21669,12 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf94067eb
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9404fee
 	WORD $0xa94b33ea
 	WORD $0xf9400115
 	WORD $0xb4ffb955
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x9100c174
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -21713,7 +21713,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0x54000a8d
 	WORD $0x52800328
 	WORD $0x17ffff59
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94067e9
 	WORD $0xf9404108
 	WORD $0x9100c134
@@ -21734,10 +21734,10 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0xf9000ff6
 	BL ·measureAllocationSize(SB)
 	WORD $0x17ffff67
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb50007b5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94067e9
 	WORD $0xf94047f5
 	WORD $0xf9401d08
@@ -21750,7 +21750,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94047f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -21764,13 +21764,13 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0xf94067eb
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9405fec
 	WORD $0xf94057ed
 	WORD $0xf9404fee
 	WORD $0xf9400115
 	WORD $0xb4ffa475
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0x9100c174
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -21792,7 +21792,7 @@ TEXT ·sqlite3VtabFinishParse(SB), $200-24
 	BL ·host_poll(SB)
 	WORD $0x52800328
 	WORD $0x17ffff03
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94067e9
 	WORD $0xf9404108
 	WORD $0x9100c134
@@ -22405,7 +22405,7 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	WORD $0xeb08017f
 	WORD $0x54000bc8
 	WORD $0xf9003fee
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xf9003beb
 	WORD $0xb9400128
 	WORD $0x35000b88
@@ -22500,10 +22500,10 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	WORD $0x17fffe6c
 	WORD $0xaa0e03e9
 	WORD $0x17fffe50
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000ef5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404be9
 	WORD $0x91010134
 	WORD $0xf9403be9
@@ -22521,7 +22521,7 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	WORD $0x91000529
 	WORD $0xeb09011f
 	WORD $0x540011eb
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400508
 	WORD $0xf100051f
 	WORD $0x540001ab
@@ -22533,9 +22533,9 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	WORD $0xf90033ea
 	WORD $0xeb08013f
 	WORD $0x5400060a
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xb900191f
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404be9
 	WORD $0xf94037f5
 	WORD $0xf9401108
@@ -22547,7 +22547,7 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	WORD $0xf9400fe0
 	WORD $0xf90037e0
 	WORD $0xb4000620
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404be9
 	WORD $0xf94037f5
 	WORD $0xf9401d08
@@ -22574,12 +22574,12 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	MOVD $·engine_rodata+8(SB), R9
 	WORD $0xf9004d28
 	WORD $0x14000013
-	MOVD $·engine_rodata+4040(SB), R9
+	MOVD $·engine_rodata+4080(SB), R9
 	WORD $0x52800028
 	WORD $0xb9001928
 	WORD $0xf9400135
 	WORD $0xb50006b5
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400908
 	WORD $0xb4fff968
 	MOVD $·engine_rodata+8(SB), R9
@@ -22589,7 +22589,7 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	WORD $0xeb08013f
 	WORD $0x54fff88b
 	WORD $0xf90037ff
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000355
 	WORD $0xf94037f7
@@ -22606,7 +22606,7 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	MOVD $·engine_rodata+8(SB), R9
 	WORD $0xf9002928
 	WORD $0x17ffffd0
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404be9
 	WORD $0xf9404108
 	WORD $0x91010134
@@ -22615,7 +22615,7 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17ffff81
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404be9
 	WORD $0xf9404908
 	WORD $0x91010134
@@ -22625,7 +22625,7 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	CALL (R9)
 	WORD $0xf94037f7
 	WORD $0x17fffed0
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404be9
 	WORD $0xf9404908
 	WORD $0x91010134
@@ -22633,10 +22633,10 @@ TEXT ·sqlite3VtabBeginParse(SB), $168-48
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4fff815
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9404be9
 	WORD $0xf9404108
 	WORD $0x91010134
@@ -22982,7 +22982,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf9417ea8
 	WORD $0xf90047e0
 	WORD $0xb50020e8
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x350023e8
 	WORD $0xf9401528
@@ -23024,7 +23024,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0x540006ab
 	WORD $0xaa1f03ef
 	WORD $0x9100400a
-	MOVD $·engine_rodata+48262(SB), R22
+	MOVD $·engine_rodata+48302(SB), R22
 	MOVD $·engine_rodata+620(SB), R16
 	WORD $0xf90047e0
 	WORD $0xa906d3ec
@@ -23141,7 +23141,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf9003ff5
 	WORD $0xf90037ec
 	WORD $0xf90047e0
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xf9003bf4
 	WORD $0xb9400128
 	WORD $0x35001608
@@ -23190,7 +23190,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0x17ffff18
 	WORD $0xf9417ea8
 	WORD $0xb5000f28
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x35001d28
 	WORD $0xf9401528
@@ -23214,7 +23214,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf9403bf4
 	WORD $0xf94023ea
 	WORD $0xf100011f
-	MOVD $·engine_rodata+48262(SB), R22
+	MOVD $·engine_rodata+48302(SB), R22
 	MOVD $·engine_rodata+620(SB), R16
 	WORD $0x54ffe8ac
 	WORD $0xb9005bee
@@ -23224,7 +23224,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xa94437ea
 	MOVD $·engine_rodata+620(SB), R16
 	WORD $0xa94633ef
-	MOVD $·engine_rodata+48262(SB), R22
+	MOVD $·engine_rodata+48302(SB), R22
 	WORD $0xa94757f4
 	WORD $0xb9405bee
 	WORD $0xf9402beb
@@ -23249,7 +23249,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xa94757f4
 	MOVD $·engine_rodata+620(SB), R16
 	WORD $0xa94347f3
-	MOVD $·engine_rodata+48262(SB), R22
+	MOVD $·engine_rodata+48302(SB), R22
 	WORD $0xa94633ef
 	WORD $0xb9405bee
 	WORD $0xa944afed
@@ -23262,10 +23262,10 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xaa1f03e0
 	WORD $0x17fffebd
 	WORD $0xa906d3ec
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb50018d5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xa946a7f5
 	WORD $0xf9401d08
 	WORD $0x91004134
@@ -23277,7 +23277,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xcb20c129
 	WORD $0xd100054a
 	WORD $0xf940156b
@@ -23289,10 +23289,10 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffd8d5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf9404908
 	WORD $0x91004134
@@ -23307,10 +23307,10 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf94037ec
 	WORD $0xf94047e0
 	WORD $0x17fffe94
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5001435
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0x52800815
 	WORD $0xf9402108
@@ -23325,7 +23325,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf9403d08
 	WORD $0xf100fd1f
 	WORD $0x540018cd
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400508
 	WORD $0xf100051f
 	WORD $0x540001ab
@@ -23337,9 +23337,9 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf9002fea
 	WORD $0xeb08013f
 	WORD $0x5400060a
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xb900191f
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf94033f5
 	WORD $0xf9401108
@@ -23351,7 +23351,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf9400fe0
 	WORD $0xf90033e0
 	WORD $0xb4000620
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf94033f5
 	WORD $0xf9401d08
@@ -23378,12 +23378,12 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	MOVD $·engine_rodata+8(SB), R9
 	WORD $0xf9004d28
 	WORD $0x14000013
-	MOVD $·engine_rodata+4040(SB), R9
+	MOVD $·engine_rodata+4080(SB), R9
 	WORD $0x52800028
 	WORD $0xb9001928
 	WORD $0xf9400135
 	WORD $0xb5000c55
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400908
 	WORD $0xb4fff968
 	MOVD $·engine_rodata+8(SB), R9
@@ -23393,16 +23393,16 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xeb08013f
 	WORD $0x54fff88b
 	WORD $0xf90033ff
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb50008f5
 	WORD $0xf94033e0
 	WORD $0x17fffe5b
 	WORD $0xf90033f6
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000c55
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf94033f5
 	WORD $0xf9401d08
@@ -23415,7 +23415,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94033f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -23428,15 +23428,15 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffdf55
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf9404908
 	WORD $0x91004134
 	WORD $0x17fffef0
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf9404108
 	WORD $0x91004134
@@ -23448,7 +23448,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	MOVD $·engine_rodata+8(SB), R9
 	WORD $0xf9002928
 	WORD $0x17ffffa3
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf9404108
 	WORD $0x91004134
@@ -23457,7 +23457,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17ffff57
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf9404908
 	WORD $0x91004134
@@ -23467,7 +23467,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	CALL (R9)
 	WORD $0xf94033e0
 	WORD $0x17fffe0c
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf9404908
 	WORD $0x91004134
@@ -23475,10 +23475,10 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4fff275
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf9404108
 	WORD $0x91004134
@@ -23487,7 +23487,7 @@ TEXT ·sqlite3WithAdd(SB), $136-40
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17ffff89
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9403be9
 	WORD $0xf9404108
 	WORD $0x91004134
@@ -23982,7 +23982,7 @@ TEXT ·sqlite3DequoteNumber(SB), $104-24
 	WORD $0x540002c2
 	WORD $0xf94023f7
 	WORD $0xf94006c9
-	MOVD $·engine_rodata+48410(SB), R22
+	MOVD $·engine_rodata+48450(SB), R22
 	WORD $0xf9401bf5
 	WORD $0xf90037eb
 	WORD $0xaa1703f4
@@ -24941,7 +24941,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0x17ffffe5
 	WORD $0xf9417d68
 	WORD $0xb5000ce8
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x35000f88
 	WORD $0xf9401528
@@ -24954,7 +24954,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0x17ffffe5
 	WORD $0xf9417d68
 	WORD $0xb5000c28
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x350012c8
 	WORD $0xf9401528
@@ -25027,7 +25027,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0x17ffffeb
 	WORD $0xf9417d68
 	WORD $0xb50003e8
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x35001008
 	WORD $0xf9401528
@@ -25065,10 +25065,10 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0xa944afec
 	WORD $0xf9402fea
 	WORD $0x17ffffc3
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5001115
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf9402ff5
 	WORD $0xf9401d08
@@ -25080,7 +25080,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94037f4
 	WORD $0xf9402ff5
 	WORD $0xcb20c129
@@ -25092,18 +25092,18 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffe9f5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf9404908
 	WORD $0x17ffff61
 	WORD $0xf90027f6
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000d15
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf94027f5
 	WORD $0xf9401d08
@@ -25115,7 +25115,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94037f4
 	WORD $0xf94027f5
 	WORD $0xcb20c129
@@ -25127,11 +25127,11 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xa9452beb
 	WORD $0xf9400115
 	WORD $0xb4ffe315
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -25146,10 +25146,10 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0xa9452beb
 	WORD $0x17ffff72
 	WORD $0xf9001ff6
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb50007b5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf9401ff5
 	WORD $0xf9401d08
@@ -25161,7 +25161,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94037f4
 	WORD $0xf9401ff5
 	WORD $0xcb20c129
@@ -25173,12 +25173,12 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xa9452beb
 	WORD $0xf94027ec
 	WORD $0xf9400115
 	WORD $0xb4ffe835
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf9404908
 	WORD $0xaa0803e9
@@ -25186,7 +25186,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17ffff73
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf9404108
 	WORD $0xaa0803e9
@@ -25194,7 +25194,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17ffff71
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf9404108
 	WORD $0xaa0803e9
@@ -25202,7 +25202,7 @@ TEXT ·sqlite3WithDeleteGeneric(SB), $104-24
 	WORD $0xf9000bf5
 	CALL (R9)
 	WORD $0x17ffff91
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037f4
 	WORD $0xf9404108
 	WORD $0xaa0803e9
@@ -25869,7 +25869,7 @@ TEXT ·growOpArray(SB), $72-24
 	WORD $0x91004294
 	WORD $0xaa1603f5
 	WORD $0xf90027eb
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf9401d08
 	WORD $0xaa0803e9
 	WORD $0xf90007f4
@@ -25955,7 +25955,7 @@ TEXT ·growOpArray(SB), $72-24
 	WORD $0xb9019128
 	WORD $0xb4fffdb5
 	WORD $0xf9401bf7
-	MOVD $·engine_rodata+5762(SB), R22
+	MOVD $·engine_rodata+5802(SB), R22
 	WORD $0x910042f4
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -26035,9 +26035,9 @@ TEXT ·alterFindTable(SB), $168-56
 	WORD $0x2a1f03ec
 	WORD $0x937b7d88
 	WORD $0x3940fc09
-	MOVD $·engine_rodata+46677(SB), R11
+	MOVD $·engine_rodata+46717(SB), R11
 	WORD $0xf8686948
-	MOVD $·engine_rodata+33273(SB), R10
+	MOVD $·engine_rodata+33313(SB), R10
 	WORD $0x7100093f
 	WORD $0x9a9f014a
 	WORD $0x7100053f
@@ -26097,9 +26097,9 @@ TEXT ·alterFindTable(SB), $168-56
 	WORD $0x17ffffdd
 	WORD $0xf9404ff7
 	WORD $0xf940000a
-	MOVD $·engine_rodata+46726(SB), R9
+	MOVD $·engine_rodata+46766(SB), R9
 	WORD $0xf94043f5
-	MOVD $·engine_rodata+46746(SB), R22
+	MOVD $·engine_rodata+46786(SB), R22
 	WORD $0x910082f4
 	WORD $0xa90022e9
 	WORD $0xf9000aea
@@ -26243,7 +26243,7 @@ TEXT ·isAlterableTable(SB), $56-32
 	WORD $0x71017d5f
 	WORD $0x54000781
 	WORD $0xaa1703f4
-	MOVD $·engine_rodata+45165(SB), R22
+	MOVD $·engine_rodata+45205(SB), R22
 	WORD $0xf8010688
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -26254,7 +26254,7 @@ TEXT ·isAlterableTable(SB), $56-32
 	WORD $0xf9401bfe
 	WORD $0x14000050
 	WORD $0x8b0a012b
-	MOVD $·engine_rodata+33381(SB), R10
+	MOVD $·engine_rodata+33421(SB), R10
 	WORD $0x3940016b
 	WORD $0x3940014a
 	WORD $0x386a6929
@@ -26267,13 +26267,13 @@ TEXT ·isAlterableTable(SB), $56-32
 	WORD $0xf9401bfe
 	WORD $0x14000042
 	WORD $0x8b0a012b
-	MOVD $·engine_rodata+33382(SB), R10
+	MOVD $·engine_rodata+33422(SB), R10
 	WORD $0x17fffff2
 	WORD $0x8b0a012b
-	MOVD $·engine_rodata+33383(SB), R10
+	MOVD $·engine_rodata+33423(SB), R10
 	WORD $0x17ffffee
 	WORD $0x8b0a012b
-	MOVD $·engine_rodata+33384(SB), R10
+	MOVD $·engine_rodata+33424(SB), R10
 	WORD $0x17ffffea
 	WORD $0xf94002a9
 	WORD $0x3940cd2a
@@ -26289,34 +26289,34 @@ TEXT ·isAlterableTable(SB), $56-32
 	WORD $0xb5fff9e9
 	WORD $0x17ffffe5
 	WORD $0x8b0a012b
-	MOVD $·engine_rodata+33385(SB), R10
+	MOVD $·engine_rodata+33425(SB), R10
 	WORD $0x17ffffd9
 	WORD $0x8b0a012b
-	MOVD $·engine_rodata+33386(SB), R10
+	MOVD $·engine_rodata+33426(SB), R10
 	WORD $0x17ffffd5
 	WORD $0x8b0a012b
-	MOVD $·engine_rodata+33387(SB), R10
+	MOVD $·engine_rodata+33427(SB), R10
 	WORD $0x17ffffd1
 	WORD $0x2a1f03eb
-	MOVD $·engine_rodata+33381(SB), R10
+	MOVD $·engine_rodata+33421(SB), R10
 	WORD $0x17ffffce
 	WORD $0x2a1f03eb
-	MOVD $·engine_rodata+33382(SB), R10
+	MOVD $·engine_rodata+33422(SB), R10
 	WORD $0x17ffffca
 	WORD $0x2a1f03eb
-	MOVD $·engine_rodata+33383(SB), R10
+	MOVD $·engine_rodata+33423(SB), R10
 	WORD $0x17ffffc6
 	WORD $0x2a1f03eb
-	MOVD $·engine_rodata+33384(SB), R10
+	MOVD $·engine_rodata+33424(SB), R10
 	WORD $0x17ffffc2
 	WORD $0x2a1f03eb
-	MOVD $·engine_rodata+33385(SB), R10
+	MOVD $·engine_rodata+33425(SB), R10
 	WORD $0x17ffffbe
 	WORD $0x2a1f03eb
-	MOVD $·engine_rodata+33386(SB), R10
+	MOVD $·engine_rodata+33426(SB), R10
 	WORD $0x17ffffba
 	WORD $0x2a1f03eb
-	MOVD $·engine_rodata+33387(SB), R10
+	MOVD $·engine_rodata+33427(SB), R10
 	WORD $0x17ffffb6
 	MOVD R0, ret+24(FP)
 	RET
@@ -26710,7 +26710,7 @@ TEXT ·alterFindCol(SB), $168-48
 	WORD $0xb90093e0
 	WORD $0xf90047eb
 	WORD $0xf9004ff8
-	MOVD $·engine_rodata+3600(SB), R9
+	MOVD $·engine_rodata+3640(SB), R9
 	WORD $0xb9400128
 	WORD $0x350017c8
 	WORD $0xf9401528
@@ -26782,7 +26782,7 @@ TEXT ·alterFindCol(SB), $168-48
 	WORD $0x17ffffe1
 	WORD $0x92679ae9
 	WORD $0xaa1703f4
-	MOVD $·engine_rodata+40383(SB), R22
+	MOVD $·engine_rodata+40423(SB), R22
 	WORD $0xa90963f5
 	WORD $0xaa0c03f5
 	WORD $0xf900c128
@@ -26900,10 +26900,10 @@ TEXT ·alterFindCol(SB), $168-48
 	WORD $0xf9404ff8
 	WORD $0x17ffff32
 	WORD $0xf90043f1
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb5000635
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94057e9
 	WORD $0xf94043f5
 	WORD $0xf9401d08
@@ -26916,7 +26916,7 @@ TEXT ·alterFindCol(SB), $168-48
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf94043f5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -26929,10 +26929,10 @@ TEXT ·alterFindCol(SB), $168-48
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffe4b5
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94057e9
 	WORD $0xf9404908
 	WORD $0x91004134
@@ -26946,7 +26946,7 @@ TEXT ·alterFindCol(SB), $168-48
 	WORD $0x540001ad
 	WORD $0x52800328
 	WORD $0x17ffff8b
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94057e9
 	WORD $0xf9404108
 	WORD $0x91004134
@@ -26980,7 +26980,7 @@ TEXT ·renameTestSchema(SB), $88-48
 	WORD $0xf90023f5
 	WORD $0x780272a8
 	WORD $0xa9005a96
-	MOVD $·engine_rodata+45193(SB), R22
+	MOVD $·engine_rodata+45233(SB), R22
 	WORD $0xb9001297
 	WORD $0xaa0903f7
 	WORD $0xf9000e98
@@ -26995,7 +26995,7 @@ TEXT ·renameTestSchema(SB), $88-48
 	WORD $0xb9405fe8
 	WORD $0x350001c8
 	WORD $0xa9445ff5
-	MOVD $·engine_rodata+45368(SB), R22
+	MOVD $·engine_rodata+45408(SB), R22
 	WORD $0xa94323e9
 	WORD $0x9100c2f4
 	WORD $0xa90022e9
@@ -27020,7 +27020,7 @@ TEXT ·renameFixQuotes(SB), $72-32
 	WORD $0xb9004ff7
 	WORD $0xaa1403f7
 	WORD $0xa8815a96
-	MOVD $·engine_rodata+46764(SB), R22
+	MOVD $·engine_rodata+46804(SB), R22
 	WORD $0xf9001bf5
 	WORD $0xa903fbf7
 	WORD $0xf90007f4
@@ -27031,7 +27031,7 @@ TEXT ·renameFixQuotes(SB), $72-32
 	WORD $0xb9404fe8
 	WORD $0x35000148
 	WORD $0xa9435ff5
-	MOVD $·engine_rodata+46911(SB), R22
+	MOVD $·engine_rodata+46951(SB), R22
 	WORD $0x910042f4
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
@@ -27054,7 +27054,7 @@ TEXT ·isRowidAlias(SB), $104-48
 	WORD $0xf90033fe
 	WORD $0x37380428
 	WORD $0xaa1403eb
-	MOVD $·engine_rodata+35869(SB), R13
+	MOVD $·engine_rodata+35909(SB), R13
 	MOVD $·engine_rodata+620(SB), R12
 	WORD $0xaa1703ee
 	WORD $0x92679968
@@ -27089,7 +27089,7 @@ TEXT ·isRowidAlias(SB), $104-48
 	WORD $0x6b0a013f
 	WORD $0x54fffd00
 	WORD $0x9267996d
-	MOVD $·engine_rodata+34564(SB), R14
+	MOVD $·engine_rodata+34604(SB), R14
 	WORD $0xaa1703ef
 	WORD $0xf900c1a8
 	WORD $0xf940c1a8
@@ -27121,7 +27121,7 @@ TEXT ·isRowidAlias(SB), $104-48
 	WORD $0x6b0a013f
 	WORD $0x54fffd40
 	WORD $0x9267996d
-	MOVD $·engine_rodata+35877(SB), R14
+	MOVD $·engine_rodata+35917(SB), R14
 	WORD $0xaa1703ef
 	WORD $0xf900c1a8
 	WORD $0xf940c1a8
@@ -27149,7 +27149,7 @@ TEXT ·isRowidAlias(SB), $104-48
 	WORD $0xa94557f7
 	WORD $0x17ffffe8
 	WORD $0x92679969
-	MOVD $·engine_rodata+46289(SB), R22
+	MOVD $·engine_rodata+46329(SB), R22
 	WORD $0x91004174
 	WORD $0xf900c128
 	WORD $0xa9005d78
@@ -27356,10 +27356,10 @@ TEXT ·sqlite3OpenTable(SB), $120-48
 	WORD $0x17ffff82
 	WORD $0xf9417ea8
 	WORD $0xb5000208
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xb9400108
 	WORD $0x35000288
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037e9
 	WORD $0xf9403ff5
 	WORD $0xf9401508
@@ -27377,10 +27377,10 @@ TEXT ·sqlite3OpenTable(SB), $120-48
 	WORD $0xf9000ff6
 	BL ·measureAllocationSize(SB)
 	WORD $0x17ffff69
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4000155
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037e9
 	WORD $0xf9404108
 	WORD $0x9100c134
@@ -27388,7 +27388,7 @@ TEXT ·sqlite3OpenTable(SB), $120-48
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037e9
 	WORD $0xf9403ff5
 	WORD $0xf9401d08
@@ -27401,7 +27401,7 @@ TEXT ·sqlite3OpenTable(SB), $120-48
 	MOVD $·engine_rodata+8(SB), R8
 	WORD $0xf9400109
 	WORD $0xf940250a
-	MOVD $·engine_rodata+3600(SB), R11
+	MOVD $·engine_rodata+3640(SB), R11
 	WORD $0xf9403ff5
 	WORD $0xcb20c129
 	WORD $0xd100054a
@@ -27414,10 +27414,10 @@ TEXT ·sqlite3OpenTable(SB), $120-48
 	WORD $0xf90007f4
 	WORD $0xf9000bf5
 	CALL (R9)
-	MOVD $·engine_rodata+4040(SB), R8
+	MOVD $·engine_rodata+4080(SB), R8
 	WORD $0xf9400115
 	WORD $0xb4ffe775
-	MOVD $·engine_rodata+3600(SB), R8
+	MOVD $·engine_rodata+3640(SB), R8
 	WORD $0xf94037e9
 	WORD $0xf9404908
 	WORD $0x17ffffc0

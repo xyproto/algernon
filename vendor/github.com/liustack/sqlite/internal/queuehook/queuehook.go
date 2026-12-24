@@ -95,6 +95,11 @@ func (s *Signal) Ticks() *Ticks { return s.ticks.Load() }
 // sql.DB, all on its main database file. sqlite.Stats lists them while that
 // sql.DB has a connection to the file: a queue goes with its database.
 type Queues struct {
+	// OnClose makes the close of the sql.DB run f and wait for it, until
+	// remove. ok is false, and f never runs, once it is closed. The driver
+	// sets it before the first Of.
+	OnClose func(f func() error) (remove func(), ok bool)
+
 	mu   sync.Mutex
 	list []*Queue // sorted by table and then name
 }
@@ -105,7 +110,9 @@ type Queue struct {
 	Table, Name string
 	// Path is the database file of the queue, as the driver first opened
 	// it.
-	Path    string
+	Path string
+	// OnClose is that of the Queues.
+	OnClose func(f func() error) (remove func(), ok bool)
 	counted atomic.Pointer[Counted]
 }
 
@@ -135,7 +142,7 @@ func (r *Queues) Of(table, name, path string) *Queue {
 	if found {
 		return r.list[i]
 	}
-	q := &Queue{Table: table, Name: name, Path: path}
+	q := &Queue{Table: table, Name: name, Path: path, OnClose: r.OnClose}
 	r.list = slices.Insert(r.list, i, q)
 	return q
 }

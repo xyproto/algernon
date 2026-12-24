@@ -25,6 +25,14 @@ var BorrowedFunction func(name string, nArg int, fn func(args []driver.Value) (d
 // give it back to the pool. It fails for anything else.
 var StoredTime func(dc any) error
 
+// NoAttach makes SQLite refuse to attach a database to dc, a connection of
+// the driver as sql.Conn.Raw gives it, for package shell: ATTACH, and
+// VACUUM and VACUUM INTO, which attach one inside SQLite. What is attached
+// stays. SQL cannot undo it. It holds until the connection is closed: a
+// program that sets it closes the connection after, and does not give it
+// back to the pool. It fails for anything else.
+var NoAttach func(dc any) error
+
 // ReadOnly says ds, a statement of the driver as its connection's
 // PrepareContext gives it, writes nothing to the database, as
 // sqlite3_stmt_readonly says. Package shell reads every row of a statement

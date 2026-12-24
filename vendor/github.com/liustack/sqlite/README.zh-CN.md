@@ -1,4 +1,4 @@
-<!-- translatedFrom: 21218c42f8dc -->
+<!-- translatedFrom: 7540efb02153 -->
 <h1 align="center"><img src="assets/brand/sqlite-banner.png" alt="SQLite driver for Go"></h1>
 
 <p align="center"><b>全网最快的 cgo-free SQLite 驱动，完全兼容 Go 的 <code>database/sql</code>。<br>自带数据实时备到 Cloudflare R2，让你的应用在单台 VPS 上也能稳定可靠。<br>并发写按顺序排队，<code>database is locked</code> 只代表真过载，不再是运气不好。</b></p>
@@ -291,7 +291,7 @@ db, err := sqlite.Open("app.db",
 sqlite.Register(sqlite.Join(regexp.Option(), uuid.Option()))
 ```
 
-全文检索（[FTS5](https://sqlite.org/fts5.html)）、空间索引（[R*Tree](https://sqlite.org/rtree.html)）、[数学函数](https://sqlite.org/lang_mathfunc.html)，以及 `median` 和 `percentile`（[percentile](https://sqlite.org/percentile.html)）都已编进来，不用导入什么。数学函数在每个平台上算出的位都一样。
+全文检索（[FTS5](https://sqlite.org/fts5.html)，带适用于各种语言的分词器 `multilingual1`、用词典切中文的 `chinese1` 和 [`search`](docs/guides/full-text-search.zh-CN.md) 包）、空间索引（[R*Tree](https://sqlite.org/rtree.html)）、[数学函数](https://sqlite.org/lang_mathfunc.html)，以及 `median` 和 `percentile`（[percentile](https://sqlite.org/percentile.html)）都已编进来，不用导入什么。数学函数在每个平台上算出的位都一样。
 
 驱动注册的名字是 `sqlite`，和 modernc.org/sqlite、glebarez/go-sqlite 一样，所以同时导入其中一个的程序启动时会 panic。
 
@@ -318,7 +318,7 @@ sqlite.Register(sqlite.Join(regexp.Option(), uuid.Option()))
 
 ## 有意不做的
 
-- 没有可加载扩展：SQLite 编译时去掉了 `load_extension`，因为引擎是 Go 汇编，没有能装进 C 库的地方。内置的有：JSON、FTS5（全文搜索）、R*Tree、数学函数，以及 `median` 和 `percentile`，都编进了引擎。`ext/` 下的包另外提供 regexp、uuid、hash、stats、unicode、csv、series 和 vec，自己的函数用 `sqlite.WithFunction` 拿 Go 写（[使用](#使用)）。
+- 没有可加载扩展：SQLite 编译时去掉了 `load_extension`，因为引擎是 Go 汇编，没有能装进 C 库的地方。内置的有：JSON、FTS5（全文检索，带适用于各种语言的分词器和一个用词典切中文的分词器）、R*Tree、数学函数，以及 `median` 和 `percentile`，都编进了引擎。`ext/` 下的包另外提供 regexp、uuid、hash、stats、unicode、csv、series 和 vec，自己的函数用 `sqlite.WithFunction` 拿 Go 写（[使用](#使用)）。
 - 没有共享缓存：`cache=shared` 会报错。SQLite 官方说共享缓存已经过时，建议改用 WAL。共用一份缓存的连接会按表互相加锁，报 `database table is locked`，而且编译时去掉它，SQLite 会更快。想让池里所有连接看到同一个内存数据库，用 `file:/name?vfs=memdb`。
 - 双引号只表示标识符（`SQLITE_DQS=0`，SQLite 官方的建议）：字符串字面量请用单引号。从 mattn/go-sqlite3 或 modernc.org/sqlite 迁过来的 SQL，写了 `WHERE name = "bob"` 的会报 `no such column: "bob"`。那两个驱动在找不到叫 bob 的列时把 `"bob"` 当成字符串，于是列名拼错也会变成字符串，查询不报错，只是结果错了。
 - 其他平台（freebsd、32 位、riscv64 等）构建不了：构建会报错，错误里写着支持哪些平台。
@@ -334,6 +334,7 @@ sqlite.Register(sqlite.Join(regexp.Option(), uuid.Option()))
 | [不用 cgo 的纯 Go SQLite：这个驱动是怎么做的](docs/how-it-works/architecture.zh-CN.md) | 想知道 C 怎么变成 Go 汇编，或者合并提交怎么工作 |
 | [database is locked](docs/guides/database-is-locked.zh-CN.md) | 有写操作报了 `database is locked`，或者想知道事务怎么写才不会碰上 |
 | [改表结构，写入不报 locked](docs/guides/migrations.zh-CN.md) | 你要给一个正在被服务使用的数据库改表结构或回填数据，想知道什么会占着写锁、占多久 |
+| [SQLite 全文检索：中文、日文、韩文和其他语言](docs/guides/full-text-search.zh-CN.md) | 想要一个搜索框，不管用户打什么语言都找得到 |
 | [从命令行打开 SQLite 数据库](docs/guides/shell.zh-CN.md) | 想查看或修一修正在运行的服务的数据库，用 sqlite3 的命令，不报 "database is locked"，副本照常保留 |
 | [一个 SQLite 文件写不动了怎么办](docs/guides/scaling.zh-CN.md) | 写入量快到一个文件的上限，想知道是什么在限制它，拆成多个文件有没有用 |
 | [SQLite 的 -wal 文件越涨越大：原因和让它变小的办法](docs/guides/wal-growth.zh-CN.md) | `-wal` 文件很大或一直在涨，或者程序会长时间开着读 |

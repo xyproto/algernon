@@ -546,6 +546,10 @@ func goSleep(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func goStep(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr)
 func goSync(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func goTableModule(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr) uintptr
+func goTokCreate(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr) uintptr
+func goTokDelete(a0 uintptr, a1 uintptr)
+func goTokDestroy(a0 uintptr, a1 uintptr)
+func goTokTokenize(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr, a5 uintptr, a6 uintptr, a7 uintptr, a8 uintptr) uintptr
 func goTruncate(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func goUnlock(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func goValue(a0 uintptr, a1 uintptr)
@@ -582,7 +586,9 @@ func go_create_aggregate(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uint
 func go_create_collation(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr) uintptr
 func go_create_function(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr, a5 uintptr) uintptr
 func go_create_module(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr) uintptr
+func go_create_tokenizer(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr) uintptr
 func go_create_window(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr, a5 uintptr) uintptr
+func go_fts5_token(a0 uintptr, a1 uintptr, a2 uintptr, a3 uintptr, a4 uintptr, a5 uintptr, a6 uintptr) uintptr
 func go_init(a0 uintptr) uintptr
 func go_page_count(a0 uintptr, a1 uintptr, a2 uintptr) uintptr
 func go_page_size(a0 uintptr, a1 uintptr) uintptr
@@ -2032,6 +2038,10 @@ var missingNames = []string{}
 //   host_sleep ii>v
 //   host_step iiii>v
 //   host_sync iii>i
+//   host_tok_create iiiii>i
+//   host_tok_delete ii>v
+//   host_tok_destroy ii>v
+//   host_tok_tokenize iii>i
 //   host_truncate iii>i
 //   host_unlock iii>i
 //   host_value ii>v

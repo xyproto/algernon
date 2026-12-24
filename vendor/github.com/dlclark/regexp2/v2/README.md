@@ -272,9 +272,11 @@ The default mode uses .NET-style syntax and matching features subject to the [co
 * add support for python-style named backreferences (e.g. `(?P=name)`)
 * change singleline behavior for `$` to only match end of string (like RE2) (see [#24](https://github.com/dlclark/regexp2/issues/24))
 * change the character classes `\d` `\s` and `\w` to match the same characters as RE2. NOTE: if you also use the `ECMAScript` option then this will change the `\s` character class to match ECMAScript instead of RE2.  ECMAScript allows more whitespace characters in `\s` than RE2 (but still fewer than the the default behavior).
+* change the word boundaries `\b` and `\B` to use only the ASCII word characters `[0-9A-Za-z_]`, as RE2 does. This holds with `IgnoreCase` and `Unicode` too: a case-insensitive `\w` can also match `ſ` (U+017F) and `K` (U+212A) through case folding, as in Go's `regexp`, but `\b` and `\B` never treat them as word characters. If you also use the `ECMAScript` option then `\b` and `\B` follow ECMAScript instead.
 * allow character escape sequences to have defaults. For example, by default `\_` isn't a known character escape and will fail to compile, but in RE2 mode it will match the literal character `_`
 * support RE2-style literal quoting with `\Q...\E`
 * support possessive quantifiers (`*+`, `++`, `?+`, and `{m,n}+`) as a regexp2 extension
+* support the RE2 ungreedy flag `(?U)`, which swaps greedy and lazy quantifiers. Without `RE2`, or with both `RE2` and `ECMAScript`, `U` keeps its meaning as the Unicode option. Lowercase `u` is always the Unicode option.
  
 ```go
 re := regexp2.MustCompile(`Your RE2-compatible pattern`, regexp2.RE2)

@@ -44,8 +44,9 @@ type Solver interface {
 	Present(context.Context, acme.Challenge) error
 
 	// CleanUp is called after a challenge is finished, whether
-	// successful or not. It MUST free/remove any resources it
-	// allocated/created during Present. It SHOULD NOT require
+	// successful or not. It MUST free temporary resources allocated
+	// during Present. Leave persistent dns-persist-01 records in place
+	// for subsequent orders. It SHOULD NOT require
 	// that Present ran successfully. It MUST return quickly.
 	CleanUp(context.Context, acme.Challenge) error
 }
@@ -76,7 +77,9 @@ type Waiter interface {
 
 // Payloader is an optional interface for Solvers to implement. Its purpose is
 // to return the payload sent to the CA when responding to a challenge. This
-// interface is applicable when responding to "device-attest-01" challenges
+// interface is applicable to device-attest-01 and to dns-persist-01
+// with an ancestor domain (return the same [acme.DNSPersist01Options]
+// used to construct the record).
 //
 // If implemented, it will be called after Present() and if a Waiter is
 // implemented it will be called after Wait(), just before the challenge is

@@ -169,13 +169,23 @@ func autoLink(p *Parser, data []byte, offset int) (int, ast.Node) {
 	if anchorStart < 0 {
 		anchorStart = 0
 	}
-	offsetFromAnchor := offset - anchorStart
 
-	anchorStr := anchorRe.Find(data[anchorStart:])
-	if anchorStr != nil {
+	buf := idOf(data)
+	var matchEnd int
+	if p.lastAnchor.buf == buf && p.lastAnchor.start == anchorStart {
+		matchEnd = p.lastAnchor.end
+	} else {
+		if anchorStr := anchorRe.Find(data[anchorStart:]); anchorStr != nil {
+			matchEnd = anchorStart + len(anchorStr)
+		} else {
+			matchEnd = -1
+		}
+		p.lastAnchor = anchorCache{buf: buf, start: anchorStart, end: matchEnd}
+	}
+	if matchEnd > offset {
 		anchorClose := &ast.HTMLSpan{}
-		anchorClose.Literal = anchorStr[offsetFromAnchor:]
-		return len(anchorStr) - offsetFromAnchor, anchorClose
+		anchorClose.Literal = data[offset:matchEnd:matchEnd]
+		return matchEnd - offset, anchorClose
 	}
 
 	// scan backward for a word boundary

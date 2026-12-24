@@ -28,6 +28,7 @@ package acme
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -121,7 +122,7 @@ func (c *Client) provisionDirectory(ctx context.Context) error {
 			return nil
 		}
 	}
-	_, err := c.httpReq(ctx, http.MethodGet, c.Directory, nil, &c.dir)
+	_, err := c.httpReq(ctx, http.MethodGet, c.Directory, nil, (*directoryResponse)(&c.dir))
 	if err != nil {
 		return err
 	}
@@ -189,11 +190,41 @@ type DirectoryMeta struct {
 	CAAIdentities           []string `json:"caaIdentities,omitempty"`
 	ExternalAccountRequired bool     `json:"externalAccountRequired,omitempty"`
 
+	// IssuerDomainNames identifies the issuers available for dns-persist-01
+	// pre-provisioning (draft-ietf-acme-dns-persist-04 §3.2).
+	IssuerDomainNames []string `json:"issuerDomainNames,omitempty"`
+
 	// ACME profiles are an EXPERIMENTAL DRAFT feature and are subject to change. See:
 	// - https://letsencrypt.org/2025/01/09/acme-profiles/
 	// - https://datatracker.ietf.org/doc/draft-aaron-acme-profiles/
 	// The key is the profile name, and the value is a description.
 	Profiles map[string]string `json:"profiles,omitempty"`
+}
+
+// Decode optional issuer metadata separately so malformed names do not
+// prevent interactive validation (draft-ietf-acme-dns-persist-04 §3.2).
+type directoryResponse Directory
+
+func (d *directoryResponse) UnmarshalJSON(data []byte) error {
+	fields := struct {
+		*Directory
+		Meta *struct {
+			DirectoryMeta
+			Issuers json.RawMessage `json:"issuerDomainNames"`
+			CAA     json.RawMessage `json:"caaIdentities"`
+		} `json:"meta"`
+	}{Directory: (*Directory)(d)}
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if m := fields.Meta; m != nil {
+		d.Meta = &m.DirectoryMeta
+		d.Meta.IssuerDomainNames = decodeIssuerNames(m.Issuers)
+		if m.CAA != nil && json.Unmarshal(m.CAA, &d.Meta.CAAIdentities) != nil {
+			d.Meta.CAAIdentities = nil
+		}
+	}
+	return nil
 }
 
 // stack is a simple thread-safe stack.

@@ -99,6 +99,9 @@ const (
 	// Removes the last capture, if present, with backtracking restore.
 	// Operand 0 is the dense capture slot.
 	ResetCapture InstOp = 49
+	// \b and \B with the RE2 word characters, which are always [0-9A-Za-z_].
+	ASCIIBoundary    InstOp = 50
+	NonASCIIBoundary InstOp = 51
 
 	// Modifiers for alternate modes
 
@@ -222,7 +225,7 @@ func opcodeSize(op InstOp) int {
 	op &= Mask
 
 	switch op {
-	case Nothing, Bol, Eol, Boundary, Nonboundary, ECMABoundary, NonECMABoundary, Beginning, Start, EndZ,
+	case Nothing, Bol, Eol, Boundary, Nonboundary, ECMABoundary, NonECMABoundary, ASCIIBoundary, NonASCIIBoundary, Beginning, Start, EndZ,
 		End, Nullmark, Setmark, Getmark, Setjump, Backjump, Forejump, Stop, UpdateBumpalong, Grapheme:
 		return 1
 
@@ -255,6 +258,7 @@ var codeStr = []string{
 	"ECMABoundary", "NonECMABoundary",
 	"Oneloopatomic", "Notoneloopatomic", "Setloopatomic",
 	"Bumpalong", "Grapheme", "Dispatch", "ResetCapture",
+	"ASCIIBoundary", "NonASCIIBoundary",
 }
 
 func operatorDescription(op InstOp) string {

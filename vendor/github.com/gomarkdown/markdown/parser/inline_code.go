@@ -124,23 +124,25 @@ func codeSpan(p *Parser, data []byte, offset int) (int, ast.Node) {
 		return end, nil
 	}
 
-	// if delimiter has 3 backticks
-	if nb == 3 {
+	// With 3 backticks, a '\n' before the end marker and only spaces after
+	// it, this is a code block. Read the info string only then: the search
+	// for its end can run to the end of the line, which for every code span
+	// on a long line is quadratic. In a code block it ends at the '\n'.
+	if nb == 3 && hasLFBeforeDelimiter && !hasCharsAfterDelimiter {
 		i := fBegin
 		syntaxStart, syntaxLen := syntaxRange(data, &i)
-
-		// If we found a '\n' before the end marker and there are only spaces
-		// after the end marker, then this is a code block.
-		if hasLFBeforeDelimiter && !hasCharsAfterDelimiter {
-			codeblock := &ast.CodeBlock{
-				IsFenced:    true,
-				Info:        data[syntaxStart : syntaxStart+syntaxLen],
-				FenceChar:   '`',
-				FenceLength: nb,
-			}
-			codeblock.Literal = data[i:fEnd]
-			return end, codeblock
+		codeblock := &ast.CodeBlock{
+			IsFenced:    true,
+			Info:        data[syntaxStart : syntaxStart+syntaxLen],
+			FenceChar:   '`',
+			FenceLength: nb,
 		}
+		// the code starts on the line after the opening fence
+		if eol := skipHSpace(data, i); textutil.ByteAt(data, eol, '\n') {
+			i = eol + 1
+		}
+		codeblock.Literal = data[i:fEnd]
+		return end, codeblock
 	}
 
 	// render the code span

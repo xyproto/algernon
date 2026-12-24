@@ -246,7 +246,7 @@ func AnalyzeLeftContext(n *RegexNode) int {
 		}
 	case NtStart:
 		return -1
-	case NtBol, NtBeginning, NtBoundary, NtNonboundary, NtECMABoundary, NtNonECMABoundary:
+	case NtBol, NtBeginning, NtBoundary, NtNonboundary, NtECMABoundary, NtASCIIBoundary, NtNonECMABoundary, NtNonASCIIBoundary:
 		need = 1
 	}
 
@@ -520,6 +520,13 @@ func (w *writer) emitFragment(nodetype NodeType, node *RegexNode, curIndex int) 
 
 	case NtNothing, NtBol, NtEol, NtBoundary, NtNonboundary, NtBeginning, NtStart, NtEndZ, NtEnd, NtUpdateBumpalong:
 		w.emit(InstOp(node.T))
+
+	// The opcodes of these do not share their node types' numbers.
+	case NtASCIIBoundary:
+		w.emit(ASCIIBoundary)
+
+	case NtNonASCIIBoundary:
+		w.emit(NonASCIIBoundary)
 
 	case NtECMABoundary, NtNonECMABoundary:
 		// Ci tells the runner that IgnoreCase applies, which (with Unicode)

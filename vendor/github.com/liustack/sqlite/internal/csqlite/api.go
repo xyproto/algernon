@@ -271,6 +271,9 @@ func OpenAllowed(name string, flags int, vfs string, allow any) (*Conn, error) {
 	if r == OK {
 		r = int32(go_count_rollbacks(c.sp, c.db, c.st.base+rollbackOffset))
 	}
+	if r == OK {
+		r = c.createTokenizers()
+	}
 	if r != OK {
 		err := c.err(int(r))
 		switch {
@@ -309,6 +312,7 @@ func (c *Conn) SetMerging(on bool) (wasRefused bool) {
 	w := (*int32)(at(c.classifyWord() + 4))
 	wasRefused = *w == refused
 	*w = 0
+	c.st.merges = on
 	if on {
 		*w = merging
 		*(*int32)(at(c.st.base + effectsOffset)) = 0
@@ -381,8 +385,15 @@ func (c *Conn) errOf(r int) error {
 		}
 		return &Error{code: r, msg: "panic in a Go collation: " + msg, err: ErrCollationPanic}
 	}
+	tokErr := c.st.tokenizerErr
+	c.st.tokenizerErr = ""
 	if r == OK || r == Row || r == Done {
 		return nil
+	}
+	if tokErr != "" && (r&0xff == sqliteNoMem || r&0xff == sqliteError) {
+		// The tokenizer failed the statement (host_tok_create,
+		// host_tok_tokenize): memory did not run out.
+		return &Error{code: r, msg: tokErr}
 	}
 	if guarded && r&0xff == sqliteAuth {
 		// goClassify refused a PRAGMA of a replicated database. Its refusal
@@ -1170,7 +1181,9 @@ func (s *Stmt) Step() (bool, error) {
 	if s.c.watch && !s.noCommit {
 		pw = s.c.pagesWritten()
 	}
+	s.c.st.reads = !s.writes
 	r := int32(sqlite3_step(s.c.sp, s.p))
+	s.c.st.reads = false
 	if s.writesMain {
 		s.c.st.stepped()
 	}
@@ -1197,8 +1210,10 @@ func (s *Stmt) Step() (bool, error) {
 	case Done:
 		return false, nil
 	default:
-		// Read before the reset, which sets it back.
-		s.kept = int32(go_stmt_kept(s.c.sp, s.p)) != 0
+		// Read before the reset, which sets it back. A statement the
+		// tokenizer failed keeps nothing: run alone it is rolled back whole
+		// (tokenizerFailure).
+		s.kept = s.c.st.tokenizerErr == "" && int32(go_stmt_kept(s.c.sp, s.p)) != 0
 		return false, s.c.err(int(r))
 	}
 }

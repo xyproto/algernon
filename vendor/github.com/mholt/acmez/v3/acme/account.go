@@ -20,6 +20,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
 )
 
 // Account represents a set of metadata associated with an account
@@ -88,7 +91,10 @@ type Account struct {
 	// not serialized as JSON and must be stored separately (usually
 	// a PEM-encoded file).
 	//
-	// This is a required field when creating a new account.
+	// This is a required field when creating a new account. Supported keys
+	// are RSA, ECDSA (P-256, P-384, P-521), and, with Go 1.27 or later,
+	// ML-DSA-44, ML-DSA-65 and ML-DSA-87 (RFC 9964). ECDSA signers must
+	// return ASN.1 DER signatures as specified by crypto.Signer.
 	PrivateKey crypto.Signer `json:"-"`
 }
 
@@ -150,6 +156,59 @@ func (c *Client) GetAccount(ctx context.Context, account Account) (Account, erro
 		Account:            account,
 		OnlyReturnExisting: true,
 	})
+}
+
+// VerifyAccount checks that the current account key authenticates a
+// POST-as-GET to the exact account.Location and that the account is valid.
+// Perform this check before delegating computation or publication of a
+// dns-persist-01 record (draft-ietf-acme-dns-persist-04 §4.5).
+func (c *Client) VerifyAccount(ctx context.Context, account Account) error {
+	if !validAccountURL(account.Location) {
+		return fmt.Errorf("invalid account URL")
+	}
+	if account.PrivateKey == nil {
+		return fmt.Errorf("missing account private key")
+	}
+	if err := c.provision(ctx); err != nil {
+		return err
+	}
+
+	// Scope the redirect policy to this check without changing the caller's
+	// HTTP client or copying the ACME client's mutex.
+	hc := *c.httpClient()
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	verifier := Client{
+		HTTPClient: &hc,
+		UserAgent:  c.UserAgent,
+		Logger:     c.Logger,
+		dir:        c.dir,
+		nonces:     c.nonces,
+	}
+	var current Account
+	_, err := verifier.httpPostJWS(ctx, account.PrivateKey, account.Location, account.Location, nil, &current)
+	if err != nil {
+		return fmt.Errorf("verifying account: %w", err)
+	}
+	if current.Status != StatusValid {
+		return fmt.Errorf("unexpected account status %q", current.Status)
+	}
+	return nil
+}
+
+// The account digest and JWS bind the original ASCII URL byte for byte.
+func validAccountURL(raw string) bool {
+	for i := range len(raw) {
+		if raw[i] <= ' ' || raw[i] >= 0x7f {
+			return false
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "#<>\"{}|\\^`") {
+		return false
+	}
+	// url.Parse leaves the query's percent escapes unchecked.
+	_, err = url.QueryUnescape(u.RawQuery)
+	return err == nil
 }
 
 // UpdateAccount updates account information on the ACME server.

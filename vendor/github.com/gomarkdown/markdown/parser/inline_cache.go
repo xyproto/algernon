@@ -56,3 +56,12 @@ func (c *lastByteCache) lastAt(data []byte, offset int, b byte) int {
 	c.upTo = offset
 	return c.last
 }
+
+// anchorCache remembers the anchorRe match result for the last '<' position
+// checked by autoLink, so repeated URL prefixes after an unclosed anchor tag
+// do not rescan to the end of the buffer.
+type anchorCache struct {
+	buf   bufferID
+	start int
+	end   int // absolute end index of the match, or -1 when anchorRe did not match
+}
