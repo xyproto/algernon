@@ -43,7 +43,7 @@ func (p *Parser) interruptsParagraph(data []byte) bool {
 		return true
 	}
 	if p.extensions&Tables != 0 {
-		size, _, _ := p.tableHeader(data, false)
+		size, _, _ := p.tableHeader(data[tableIndent(data):], false)
 		return size > 0
 	}
 	return false
@@ -77,7 +77,7 @@ func (p *Parser) paragraph(data []byte) int {
 			return i + refEnd
 		}
 
-		if p.extensions&Attributes != 0 && isAfterBlockIAL(current) {
+		if i > 0 && p.extensions&Attributes != 0 && isAfterBlockIAL(current) {
 			p.renderParagraph(data[:i])
 			return i
 		}
@@ -125,7 +125,7 @@ func (p *Parser) paragraph(data []byte) int {
 			}
 		}
 
-		if p.interruptsParagraph(current) {
+		if i > 0 && p.interruptsParagraph(current) {
 			p.renderParagraph(data[:i])
 			return i
 		}
@@ -138,7 +138,7 @@ func (p *Parser) paragraph(data []byte) int {
 		}
 
 		// if there's a list after this, paragraph is over
-		if p.extensions&NoEmptyLineBeforeBlock != 0 &&
+		if i > 0 && p.extensions&NoEmptyLineBeforeBlock != 0 &&
 			(uliPrefix(current) != 0 || oliPrefix(current) != 0 || codePrefix(current) != 0) {
 			p.renderParagraph(data[:i])
 			return i

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gomarkdown/markdown/ast"
+	"github.com/gomarkdown/markdown/internal/textutil"
 )
 
 // Parser is a type that holds extensions and the runtime state used by
@@ -43,8 +44,13 @@ type Parser struct {
 
 	extensions Extensions
 
-	refs           map[string]*reference
-	refsRecord     map[string]struct{}
+	refs map[string]*reference
+	// noteSlugs holds the footnotes by the slug of their fragment, which
+	// is the id the HTML renderer gives them.
+	noteSlugs map[string]*reference
+	// noteSuffixes holds the next suffix to try for a slug that is taken,
+	// so many notes with the same slug don't try every suffix again.
+	noteSuffixes   map[string]int
 	inlineCallback [256]InlineParser
 	nesting        int
 	maxNesting     int
@@ -187,9 +193,28 @@ func (p *Parser) getRef(refid string) (ref *reference, found bool) {
 	return ref, found
 }
 
-func (p *Parser) isFootnote(ref *reference) bool {
-	_, ok := p.refsRecord[string(ref.link)]
-	return ok
+// addNote makes ref the next footnote. If another footnote has the slug of
+// its fragment, the fragment gets a suffix (-2, -3, ...), so the notes don't
+// share an id.
+func (p *Parser) addNote(ref *reference, footnote ast.Node) {
+	slug := string(textutil.Slugify(ref.link))
+	if _, taken := p.noteSlugs[slug]; taken {
+		base := slug
+		n := max(p.noteSuffixes[base], 2)
+		for {
+			slug = base + "-" + strconv.Itoa(n)
+			n++
+			if _, taken := p.noteSlugs[slug]; !taken {
+				break
+			}
+		}
+		textutil.MapSet(&p.noteSuffixes, base, n)
+		ref.link = []byte(slug)
+	}
+	ref.noteID = len(p.notes) + 1
+	ref.footnote = footnote
+	p.notes = append(p.notes, ref)
+	p.noteSlugs[slug] = ref
 }
 
 func (p *Parser) Finalize(block ast.Node) {
@@ -315,6 +340,8 @@ func (p *Parser) Parse(input []byte) ast.Node {
 		p.parseRefsToAST()
 	}
 
+	p.setTextHeadingIDs()
+
 	// A non-empty block-attribute id replaces the generated heading id and
 	// occupies an auto-id slot. An empty {#} does not.
 	heads := p.allHeadingsWithAutoID
@@ -399,7 +426,7 @@ func (p *Parser) parseRefsToAST() {
 			flags |= ast.ListItemContainsBlock
 			p.Block(ref.title)
 		} else {
-			p.Inline(item, ref.title)
+			p.Inline(item, bytes.TrimRight(ref.title, " \n"))
 		}
 		flags &^= ast.ListItemBeginningOfList | ast.ListItemContainsBlock
 	}

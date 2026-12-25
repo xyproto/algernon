@@ -2,6 +2,21 @@
 
 What changed in each release, for the people who use the driver. Upgrade with `go get github.com/liustack/sqlite@latest`.
 
+## v0.18.0 (2026-12-25)
+
+- **Search messages newest first: `Order: search.Newest`.** Within each `Match` the rows with the larger rowid come first, and no row is scored, so a word that every row has no longer takes as long as scoring them all: under a millisecond in 50,000 rows, where it took about 50 ms. `Hit.Score` is then 0.
+
+## v0.17.0 (2026-12-25)
+
+- **Search code by the parts of its names: `detector` finds `NewDetectorConfig`, with `tokenize='multilingual1 camelcase'`.** The argument `camelcase` cuts a name in camelCase into its parts and keeps the whole name too, so the parts, the name and the name in small letters all find it, and `search.Find` and `search.Snippet` cut what was typed the same way. `parseHTTPRequest` gives parse, http and request, and `getIDsByName` gives get, ids, by and name. `chinese1` takes it too, and `chinese.Rebuild` now takes everything that follows `chinese1`, such as `set+" camelcase"`. A table without the argument cuts as before. See [docs/guides/full-text-search.md](docs/guides/full-text-search.md#search-code-names-in-camelcase).
+- **Sort the hits with signals of your own, such as how new a post is: `search.Hit.Score`.** It is the `bm25()` of FTS5 for the row, with the weights of the query, the more the better. Ask for more rows with `Limit` and sort them again in Go. Scores compare only within one `Match`.
+
+## v0.16.0 (2026-12-24)
+
+- **A question in Chinese on a table of `chinese1` is answered sooner, with the same rows.** In 500,000 passages half of the questions now take 34 ms and 99 in 100 take 141 ms, down from 40 ms and 152 ms. `search.Find` first asks whether any row has the characters of every word side by side, and when none has, as for most questions, it no longer asks for the text as it was typed and for all the words.
+- **Open a table made with your own Chinese words from the command line: `sqlite -words app=words.txt app.db`.** The `sqlite` command has the dictionary of `chinese1` and not the words of your program, so it failed every search of such a table and every write to it. With `-words` it reads them from a file, one a line, under the name the program gives `chinese.Words`.
+- **`chinese.Words` takes a list of names as it is: 问界M9, T恤 and iPhone no longer stop the program.** Of each entry the Chinese counts, every two characters and more that stand side by side, so 问界M9 adds the word 问界. Before, an entry with a letter, a digit or a single character made `Words` return an error. A list of Chinese words gives the same set as before, so no table is built again.
+
 ## v0.15.0 (2026-12-24)
 
 - **Chinese full-text search that finds by word, like jieba: `tokenize='chinese1'` and package `chinese`.** With `multilingual1` a search for 布什 also finds 他宣布什么时候出发. The new tokenizer `chinese1` cuts Chinese into words with the dictionary of jieba, as jieba cuts them, so the rows about 布什 come first, and the rows that only have the two characters come last with their own `Match`, `search.Characters`. Import `github.com/liustack/sqlite/chinese` for the dictionary (2.9 MB in the program), add the words it does not have with `chinese.Words`, and make a table again with `chinese.Rebuild`, which is also how a table of `multilingual1` becomes one of `chinese1`. The dictionary is Chinese only, and from 2014. The `sqlite` command has it. See [docs/guides/full-text-search.md](docs/guides/full-text-search.md#chinese-word-segmentation-with-a-dictionary).

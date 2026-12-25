@@ -75,6 +75,11 @@ func (d *Dict) Tokenizer() *Tokenizer {
 // Tokenizer cuts one text at a time. It keeps the memory it needed, some 200 KB
 // for the longest text there is.
 type Tokenizer struct {
+	// CamelCase cuts words written in camelCase into their parts, as
+	// multilingual1 camelcase does (multilingual.SplitIndex). It is set before
+	// Reset.
+	CamelCase bool
+
 	cutter *words.Cutter
 	query  bool
 
@@ -102,6 +107,9 @@ type Tokenizer struct {
 	token            []byte
 	tokStart, tokEnd int
 	kind             uint8
+	// Of a run of letters and digits given, as multilingual gives it.
+	lettersColocated bool
+	part, parts      int
 	size             int // of the piece the character given starts, or 0
 }
 
@@ -128,6 +136,13 @@ func (t *Tokenizer) Reset(text []byte, query bool) {
 	t.query, t.whole, t.after = query, false, false
 	t.token, t.kind = nil, letters
 	t.chars, t.settled, t.at, t.inside = t.chars[:0], 0, 0, nil
+	t.m.Split = multilingual.NoSplit
+	if t.CamelCase {
+		t.m.Split = multilingual.SplitIndex
+		if query {
+			t.m.Split = multilingual.SplitQuery
+		}
+	}
 	t.m.Reset(text, false)
 	t.read()
 	if query && t.han != 0 {
@@ -147,7 +162,9 @@ func (t *Tokenizer) Token() (token []byte, start, end int) {
 
 // Colocated reports whether the word Next moved to has the position of the word
 // before it (FTS5_TOKEN_COLOCATED). The first word of a text never does.
-func (t *Tokenizer) Colocated() bool { return t.kind == word && !t.whole }
+func (t *Tokenizer) Colocated() bool {
+	return t.kind == word && !t.whole || t.kind == letters && t.lettersColocated
+}
 
 // Next moves to the next word and reports whether there is one.
 func (t *Tokenizer) Next() bool {
@@ -194,6 +211,8 @@ func (t *Tokenizer) Next() bool {
 		t.next()
 	default:
 		t.token, t.tokStart, t.tokEnd, t.kind = token, start, end, letters
+		t.lettersColocated = t.m.Colocated()
+		t.part, t.parts = t.m.Part()
 		if t.single {
 			t.kind = character
 		}
@@ -307,4 +326,14 @@ func isHan(r rune) bool {
 		}
 	}
 	return false
+}
+
+// Part reports which part of a word written in camelCase the run of letters
+// and digits Next moved to is, from 1, and how many parts the word has, as
+// multilingual.Tokenizer.Part does. It is 0 and 0 for any other word.
+func (t *Tokenizer) Part() (i, of int) {
+	if t.kind != letters {
+		return 0, 0
+	}
+	return t.part, t.parts
 }

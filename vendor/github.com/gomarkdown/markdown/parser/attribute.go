@@ -43,6 +43,7 @@ func parseAttributeList(data []byte, requireEOL bool) (*ast.Attribute, int) {
 		case '\n', '\r':
 			return nil, 0
 		case ' ', '\t', '\f', '\v':
+			esc = false
 			if quote {
 				continue
 			}
@@ -181,7 +182,8 @@ func (p *Parser) lastBlock() ast.Node {
 	return n
 }
 
-// key="value" quotes are mandatory.
+// key="value" quotes are mandatory. The value is returned without the
+// backslashes that escape a character parseAttributeList looks at.
 func keyValue(data []byte) ([]byte, []byte) {
 	separator := bytes.IndexByte(data, '=')
 	if separator <= 0 {
@@ -192,5 +194,21 @@ func keyValue(data []byte) ([]byte, []byte) {
 	if len(value) < 3 || !enclosedBy(value, '"', '"') {
 		return key, nil
 	}
-	return key, value[1 : len(value)-1]
+	return key, unescapeAttrValue(value[1 : len(value)-1])
+}
+
+// unescapeAttrValue removes the backslash before a quote, a backslash or a
+// brace. Any other backslash is part of the value.
+func unescapeAttrValue(value []byte) []byte {
+	if bytes.IndexByte(value, '\\') < 0 {
+		return value
+	}
+	out := make([]byte, 0, len(value))
+	for i := 0; i < len(value); i++ {
+		if value[i] == '\\' && i+1 < len(value) && byteIn(value[i+1], `"\{}`) {
+			i++
+		}
+		out = append(out, value[i])
+	}
+	return out
 }

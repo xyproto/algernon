@@ -7,12 +7,20 @@ import "github.com/gomarkdown/markdown/internal/textutil"
 func parseInlineLink(p *Parser, data []byte, open int) (end int, destination, title []byte, ok bool) {
 	i := textutil.SkipWhile(data, open+1, IsSpace)
 	destinationStart := i
+	// the ')' that ends a title in parentheses and the one that ends the link
+	titleClose, linkClose := 0, 0
 
 	for i < len(data) {
 		char := data[i]
 		switch {
 		case char == '\\':
 			i += 2
+		case char == '(' && i > destinationStart && IsSpace(data[i-1]):
+			// a title in parentheses, if only the ')' of the link follows it
+			if titleClose, linkClose = parenTitle(data, i); linkClose > 0 {
+				goto destinationEnd
+			}
+			fallthrough
 		case char == '(':
 			// A nested destination must itself be balanced. Jumping over it via
 			// the shared delimiter table avoids rescanning an unclosed suffix
@@ -34,7 +42,12 @@ func parseInlineLink(p *Parser, data []byte, open int) (end int, destination, ti
 
 destinationEnd:
 	destinationEnd := i
-	if data[i] == '\'' || data[i] == '"' {
+	if linkClose > 0 {
+		if titleClose > i+1 {
+			title = data[i+1 : titleClose]
+		}
+		i = linkClose
+	} else if data[i] == '\'' || data[i] == '"' {
 		delimiter := data[i]
 		titleStart := i + 1
 		quoteEnd, found := p.linkStops.next(data, titleStart, delimiter)
@@ -72,4 +85,25 @@ destinationEnd:
 		destination = data[destinationStart:destinationEnd]
 	}
 	return i + 1, destination, title, true
+}
+
+// parenTitle returns the index of the ')' that closes the title in parentheses
+// at data[open] and of the ')' after it that closes the link, with only spaces
+// between them. As in CommonMark, the title can't have an unescaped '('. It
+// returns 0, 0 if there is no such title.
+func parenTitle(data []byte, open int) (titleClose, linkClose int) {
+	for i := open + 1; i < len(data); i++ {
+		switch data[i] {
+		case '\\':
+			i++
+		case '(':
+			return 0, 0
+		case ')':
+			if end := textutil.SkipWhile(data, i+1, IsSpace); textutil.ByteAt(data, end, ')') {
+				return i, end
+			}
+			return 0, 0
+		}
+	}
+	return 0, 0
 }

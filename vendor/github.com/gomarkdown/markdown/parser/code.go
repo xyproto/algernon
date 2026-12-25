@@ -3,6 +3,7 @@ package parser
 import (
 	"bytes"
 	"html"
+	"strings"
 
 	"github.com/gomarkdown/markdown/ast"
 	"github.com/gomarkdown/markdown/internal/textutil"
@@ -128,6 +129,8 @@ func (p *Parser) fencedCodeBlock(data []byte, doRender bool) int {
 	}
 
 	var work bytes.Buffer
+	// the columns before the opening fence, which the lines inside it lose
+	fenceIndent := textutil.SkipCharN(data, 0, ' ', 3)
 
 	for {
 		// check for the end of the code block
@@ -145,8 +148,9 @@ func (p *Parser) fencedCodeBlock(data []byte, doRender bool) int {
 			return 0
 		}
 
-		// verbatim copy to the working buffer
-		work.Write(data[beg:end])
+		pad, line := stripColumns(data[beg:end], fenceIndent)
+		work.WriteString(strings.Repeat(" ", pad))
+		work.Write(line)
 		beg = end
 	}
 
@@ -159,7 +163,7 @@ func (p *Parser) fencedCodeBlock(data []byte, doRender bool) int {
 		Info:        unescapeString([]byte(syntax)),
 		FenceChar:   marker[0],
 		FenceLength: len(marker),
-		FenceOffset: textutil.SkipCharN(data, 0, ' ', 3),
+		FenceOffset: fenceIndent,
 	}
 
 	if p.extensions&Mmark != 0 {

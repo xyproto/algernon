@@ -84,7 +84,8 @@ func EscLink(w io.Writer, text []byte) {
 // html.UnescapeString alone would also decode legacy names without a semicolon,
 // corrupting a query string such as ?a=1&copy=2.
 func unescapeEntities(text []byte) []byte {
-	if bytes.IndexByte(text, '&') < 0 {
+	amp := bytes.IndexByte(text, '&')
+	if amp < 0 || bytes.IndexByte(text[amp+1:], ';') < 0 {
 		return text
 	}
 	return entityRe.ReplaceAllFunc(text, func(ent []byte) []byte {

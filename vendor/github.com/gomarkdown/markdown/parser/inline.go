@@ -34,6 +34,17 @@ func (p *Parser) Inline(currBlock ast.Node, data []byte) {
 	prevLinkStops := p.linkStops
 	prevPlainParens := p.plainParens
 	prevLastAnchor := p.lastAnchor
+	// A nested call works on another buffer and would replace the entries
+	// of the caller's caches, which then had to scan again to the end of
+	// its buffer after every nested call, such as for each emphasis.
+	prevCodeSpans := p.codeSpans
+	prevSpaces := p.spaces
+	prevAngles := p.angles
+	prevNextGt := p.nextGt
+	prevNextCommentEnd := p.nextCommentEnd
+	// Reset codeSpans completely so a nested call cannot reuse the caller's
+	// closers slice or hit a stale buf entry with a nil slice.
+	p.codeSpans = codeSpanCache{}
 	p.brackets = bracketTable{data: data}
 	p.citationBrackets = delimiterTable{data: data, open: '[', close: ']', escapePrevious: true}
 	p.parens = delimiterTable{data: data, open: '(', close: ')', honorEscapes: true}
@@ -47,6 +58,11 @@ func (p *Parser) Inline(currBlock ast.Node, data []byte) {
 		p.linkStops = prevLinkStops
 		p.plainParens = prevPlainParens
 		p.lastAnchor = prevLastAnchor
+		p.codeSpans = prevCodeSpans
+		p.spaces = prevSpaces
+		p.angles = prevAngles
+		p.nextGt = prevNextGt
+		p.nextCommentEnd = prevNextCommentEnd
 		p.nesting--
 	}()
 	beg, end := 0, 0

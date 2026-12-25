@@ -241,23 +241,36 @@ func host_tok_tokenize(sp, tok, a uintptr) (ret uintptr) {
 }
 
 // multilingualTokenizer is multilingual1 for FTS5.
-type multilingualTokenizer struct{ t multilingual.Tokenizer }
+type multilingualTokenizer struct {
+	t         multilingual.Tokenizer
+	camelCase bool
+}
 
 // makeMultilingual makes the tokenizer of a table made with
-// tokenize='multilingual1'. It takes no arguments yet: one it does not know
-// is of a newer version of the driver, which cuts the text in another way.
+// tokenize='multilingual1', or with camelcase after it. An argument it does
+// not know is of a newer version of the driver, which cuts the text in
+// another way.
 func makeMultilingual(args []string) (Tokenizer, error) {
+	args, camelCase := multilingual.TakeCamelCase(args)
 	if len(args) != 0 {
 		return nil, fmt.Errorf("this version of the driver does not know the argument %q of the tokenizer %s", args[0], multilingual.Name)
 	}
-	return new(multilingualTokenizer), nil
+	return &multilingualTokenizer{camelCase: camelCase}, nil
 }
 
 func (m *multilingualTokenizer) Tokenize(text []byte, flags int, out *Tokens) error {
-	m.t.Reset(text, flags&TokenizeQuery != 0)
+	query := flags&TokenizeQuery != 0
+	m.t.Split = multilingual.NoSplit
+	if m.camelCase {
+		m.t.Split = multilingual.SplitIndex
+		if query {
+			m.t.Split = multilingual.SplitQuery
+		}
+	}
+	m.t.Reset(text, query)
 	for m.t.Next() {
 		token, start, end := m.t.Token()
-		if !out.Add(token, start, end, false) {
+		if !out.Add(token, start, end, m.t.Colocated()) {
 			break
 		}
 	}
@@ -268,17 +281,20 @@ func (m *multilingualTokenizer) Tokenize(text []byte, flags int, out *Tokens) er
 type chineseTokenizer struct{ t *chinese.Tokenizer }
 
 // makeChinese makes the tokenizer of a table made with tokenize='chinese1',
-// or with the name of a set of words of the program after it. Every
+// or with the name of a set of words of the program after it, and with
+// camelcase last. Every
 // connection has the name, and the dictionary only in a program that
 // imports it: without it, or without the words the table was made with,
 // the table fails as one with an argument this version does not know, since
 // its rows would be cut into other words than its index holds.
 func makeChinese(args []string) (Tokenizer, error) {
-	d, err := chinese.Lookup(args)
+	d, camelCase, err := chinese.Lookup(args)
 	if err != nil {
 		return nil, err
 	}
-	return &chineseTokenizer{d.Tokenizer()}, nil
+	t := d.Tokenizer()
+	t.CamelCase = camelCase
+	return &chineseTokenizer{t}, nil
 }
 
 func (c *chineseTokenizer) Tokenize(text []byte, flags int, out *Tokens) error {

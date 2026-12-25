@@ -18,6 +18,9 @@ type Item struct {
 	// Inside is the words of the dictionary inside a Word, each once: 北京,
 	// 大学 and others of 北京大学. A text that holds the Word has them too.
 	Inside []string
+	// Parts are those of a word written in camelCase, of Letters, when the
+	// Tokenizer cuts them: Text is then the whole word.
+	Parts []string
 }
 
 // A Kind is a kind of Item.
@@ -46,7 +49,12 @@ const (
 // the index has them (a letter with its marks is one). A Word that would go
 // past it is left out with all after it, and characters in no word end
 // where it ends.
-func (d *Dict) Items(text string, most int) []Item {
+func (d *Dict) Items(text string, most int) []Item { return d.items(text, most, false) }
+
+// ItemsCamelCase is Items for a table that cuts words written in camelCase.
+func (d *Dict) ItemsCamelCase(text string, most int) []Item { return d.items(text, most, true) }
+
+func (d *Dict) items(text string, most int, camelCase bool) []Item {
 	var items []Item
 	var chars []byte // the text of the last item while it is Chars and goes on
 	closed := func() {
@@ -58,17 +66,34 @@ func (d *Dict) Items(text string, most int) []Item {
 	n := 0    // characters and words so far
 	full := func(more int) bool { return most > 0 && n+more > most }
 	t := d.Tokenizer()
+	t.CamelCase = camelCase
 read:
 	for t.Reset([]byte(text), false); t.Next(); {
 		token, start, end := t.Token()
 		switch t.kind {
 		case letters:
 			closed()
-			if full(1) {
+			i, of := t.Part()
+			switch {
+			case t.Colocated():
+				items[len(items)-1].Text = string(token)
+				continue
+			case i > 1:
+				it := &items[len(items)-1]
+				it.Parts = append(it.Parts, string(token))
+				it.End = end
+				continue
+			case full(max(1, of)):
+				// The parts of a word count as the words they are in the
+				// index.
 				break read
 			}
-			n++
-			items = append(items, Item{Text: string(token), Kind: Letters, Start: start, End: end})
+			n += max(1, of)
+			it := Item{Text: string(token), Kind: Letters, Start: start, End: end}
+			if of > 0 {
+				it.Parts = []string{string(token)}
+			}
+			items = append(items, it)
 		case separator:
 			closed()
 		case word:

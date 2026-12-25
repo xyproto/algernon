@@ -100,7 +100,7 @@ var listFlagNames = []textutil.FlagName[ListType]{
 }
 
 func listDetails(content string, flags ListType, start int, tight, footnotes bool) string {
-	if start > 1 {
+	if start > 1 || flags&ListStartSet != 0 {
 		content += fmt.Sprintf("start=%d ", start)
 	}
 	if tight {
@@ -134,7 +134,7 @@ func printRecur(w io.Writer, node Node, prefix string, depth int) {
 	case *List:
 		content = listDetails(content, v.ListFlags, v.Start, v.Tight, v.IsFootnotesList)
 	case *ListItem:
-		content = listDetails(content, v.ListFlags, 0, v.Tight, v.IsFootnotesList)
+		content = listDetails(content, v.ListFlags&^ListStartSet, 0, v.Tight, v.IsFootnotesList)
 	case *CodeBlock:
 		typeName += ":" + string(v.Info)
 	}

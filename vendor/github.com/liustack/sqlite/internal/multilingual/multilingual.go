@@ -42,6 +42,9 @@ const kindEnd = kindRecord - 1
 // Tokenizer cuts one text at a time. The zero value is ready to use. It keeps
 // at most some 70 KB of buffers, whatever the text.
 type Tokenizer struct {
+	// Split says how a word written in camelCase is cut. It is set before Reset.
+	Split Split
+
 	text  []byte
 	pos   int // the next character of text
 	query bool
@@ -67,6 +70,16 @@ type Tokenizer struct {
 	token              []byte
 	tokStart, tokEnd   int
 	nchars, firstBytes int
+
+	// A word with parts (camelcase.go): its parts after the first, the whole
+	// word in lower case and where it starts, what was given of it, and
+	// what the token is.
+	parts      []int
+	whole      []byte
+	wholeStart int
+	step       int
+	part       int
+	colocated  bool
 }
 
 // run is a word, or one character of a script without spaces.
@@ -96,6 +109,7 @@ func (t *Tokenizer) Reset(text []byte, query bool) {
 	t.text, t.query = text, query
 	t.pos, t.pieces, t.pend = 0, 0, false
 	t.token, t.nchars, t.firstBytes = nil, 0, 0
+	t.whole, t.part, t.colocated = nil, 0, false
 	t.advance()
 }
 
@@ -119,6 +133,9 @@ func (t *Tokenizer) Chars() (n int, first []byte) {
 
 // Next moves to the next word and reports whether there is one.
 func (t *Tokenizer) Next() bool {
+	if t.queued() {
+		return true
+	}
 	if t.pend {
 		last := &t.chars[t.cur]
 		if t.kind == kindShort || t.kind == kindJamo {
@@ -144,6 +161,7 @@ func (t *Tokenizer) Next() bool {
 	switch t.skip(); t.kind {
 	case kindWord:
 		t.readWord()
+		t.split()
 		return true
 	case kindEnd:
 		t.text, t.token, t.nchars = nil, nil, 0
@@ -158,12 +176,17 @@ func (t *Tokenizer) Next() bool {
 // spaces it moves to the next character alone. A text is read with Next or
 // with NextSingle, not with both.
 func (t *Tokenizer) NextSingle() bool {
+	if t.queued() {
+		t.apart = false
+		return true
+	}
 	// All that goes with a character was read with it, so what comes next is
 	// a letter or separates.
 	t.apart = t.kind != kindWord && t.kind != kindShort && t.kind != kindJamo
 	switch t.skip(); t.kind {
 	case kindWord:
 		t.readWord()
+		t.split()
 	case kindEnd:
 		t.text, t.token, t.nchars = nil, nil, 0
 		return false

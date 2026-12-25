@@ -715,7 +715,7 @@ func (p *parser) scanRegex() (*RegexNode, error) {
 			if err != nil {
 				return nil, err
 			}
-			if p.useOptionI() && p.useRE2() && !p.useOptionE() {
+			if p.useOptionI() && !p.useOptionE() {
 				// Already folded, so the node must not fold it again.
 				p.unit = newRegexNodeSet(NtSet, p.options&^IgnoreCase, cc)
 			} else {
@@ -1573,15 +1573,12 @@ func (p *parser) scanBackslash(scanOnly bool) (*RegexNode, error) {
 		}
 
 		p.moveRight(1)
-		prop, err := p.parseProperty()
+		prop, negate, err := p.parseProperty()
 		if err != nil {
 			return nil, err
 		}
 		cc := &CharSet{}
-		p.addProperty(cc, prop, (ch != 'p'), p.useOptionI())
-		if p.useOptionI() && !p.useOptionE() {
-			cc.addLowercase()
-		}
+		p.addProperty(cc, prop, (ch != 'p') != negate, p.useOptionI())
 
 		return newRegexNodeSet(NtSet, p.options, cc), nil
 
@@ -1760,10 +1757,6 @@ func (p *parser) scanBasicBackslash(scanOnly bool) (*RegexNode, error) {
 		return nil, nil
 	}
 
-	if p.useOptionI() && !p.useOptionE() {
-		ch = unicode.ToLower(ch)
-	}
-
 	return newRegexNodeCh(NtOne, p.options, ch), nil
 }
 
@@ -1790,8 +1783,9 @@ func (p *parser) checkECMAUnicodeLoneBracket(ch rune) error {
 	return nil
 }
 
-// Scans X for \p{X} or \P{X}
-func (p *parser) parseProperty() (string, error) {
+// Scans X for \p{X} or \P{X}. negate reports a leading ^ in the braces, as in
+// RE2 and PCRE: \p{^X} is \P{X} and \P{^X} is \p{X}.
+func (p *parser) parseProperty() (name string, negate bool, err error) {
 	// RE2 and PCRE supports \pX syntax (no {} and only 1 letter unicode cats supported)
 	// since this is purely additive syntax it's not behind a flag
 	if p.charsRight() >= 1 && p.rightChar(0) != '{' && (!p.useOptionE() || !p.useOptionU()) {
@@ -1799,17 +1793,22 @@ func (p *parser) parseProperty() (string, error) {
 		// check if it's a valid cat
 		canonical, ok := canonicalUnicodeCatName(ch)
 		if !ok {
-			return "", p.getErr(ErrUnknownSlashP, ch)
+			return "", false, p.getErr(ErrUnknownSlashP, ch)
 		}
-		return canonical, nil
+		return canonical, false, nil
 	}
 
 	if p.charsRight() < 3 {
-		return "", p.getErr(ErrIncompleteSlashP)
+		return "", false, p.getErr(ErrIncompleteSlashP)
 	}
 	ch := p.moveRightGetChar()
 	if ch != '{' {
-		return "", p.getErr(ErrMalformedSlashP)
+		return "", false, p.getErr(ErrMalformedSlashP)
+	}
+
+	if !p.useOptionE() && p.rightChar(0) == '^' {
+		p.moveRight(1)
+		negate = true
 	}
 
 	startpos := p.textpos()
@@ -1823,7 +1822,7 @@ func (p *parser) parseProperty() (string, error) {
 	capname := string(p.pattern[startpos:p.textpos()])
 
 	if p.charsRight() == 0 || p.moveRightGetChar() != '}' {
-		return "", p.getErr(ErrIncompleteSlashP)
+		return "", false, p.getErr(ErrIncompleteSlashP)
 	}
 
 	resolve := canonicalUnicodeCatName
@@ -1832,10 +1831,10 @@ func (p *parser) parseProperty() (string, error) {
 	}
 	canonical, ok := resolve(capname)
 	if !ok {
-		return "", p.getErr(ErrUnknownSlashP, capname)
+		return "", false, p.getErr(ErrUnknownSlashP, capname)
 	}
 
-	return canonical, nil
+	return canonical, negate, nil
 }
 
 // Returns ReNode type for zero-length assertions with a \ code.
@@ -2110,16 +2109,16 @@ func (p *parser) scanCharSet(caseInsensitive, scanOnly bool) (*CharSet, error) {
 					break
 				}
 				if !scanOnly {
-					prop, err := p.parseProperty()
+					prop, negate, err := p.parseProperty()
 					if err != nil {
 						return nil, err
 					}
 					if inRange {
 						return nil, p.getErr(ErrShorthandClassInCharRange, string(ch))
 					}
-					p.addProperty(cc, prop, (ch != 'p'), caseInsensitive)
+					p.addProperty(cc, prop, (ch != 'p') != negate, caseInsensitive)
 				} else {
-					if _, err := p.parseProperty(); err != nil {
+					if _, _, err := p.parseProperty(); err != nil {
 						return nil, err
 					}
 				}
@@ -2269,16 +2268,14 @@ func (p *parser) scanCharSet(caseInsensitive, scanOnly bool) (*CharSet, error) {
 	}
 
 	if !scanOnly && caseInsensitive && !p.useOptionE() {
+		// Only simple case folding is used, as in Go. What is subtracted has
+		// already been folded by its own call. Folding is skipped if the
+		// result will hold every rune that has a fold anyway.
+		if folded == nil || len(folded.ranges) == 0 || !coversFoldWindow(cc.ranges, folded.ranges) {
+			cc.addCaseEquivalences(p.options)
+		}
 		if folded != nil {
-			// Go folds the class with simple case folding only. addLowercase
-			// also maps U+0130 to i. Folding is skipped if the result will
-			// hold every rune that has a fold anyway.
-			if len(folded.ranges) == 0 || !coversFoldWindow(cc.ranges, folded.ranges) {
-				cc.addCaseEquivalences(RE2 | IgnoreCase)
-			}
 			cc.addRanges(folded.ranges)
-		} else {
-			cc.addLowercase()
 		}
 	}
 

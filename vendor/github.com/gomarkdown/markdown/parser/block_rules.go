@@ -34,7 +34,7 @@ func standardBlockRules() [17]blockRule {
 		{prefix: quotePrefix, parse: (*Parser).quote},
 		{extension: Mmark, prefix: asidePrefix, parse: (*Parser).aside},
 		{extension: Mmark, render: (*Parser).figureBlock},
-		{extension: Tables, parse: (*Parser).table},
+		{extension: Tables, parse: (*Parser).indentedTable},
 		{prefix: uliPrefix, parse: parseUnorderedList},
 		{parse: parseOrderedList},
 		{extension: DefinitionLists, prefix: dliPrefix, parse: parseDefinitionList},
@@ -85,17 +85,20 @@ func parseOrderedList(p *Parser, data []byte) int {
 		return 0
 	}
 	start := 0
+	var flags ast.ListType
 	delimiter := byte('.')
 	if prefix > 2 {
 		if p.extensions&OrderedListStart != 0 {
 			start, _ = strconv.Atoi(string(bytes.TrimLeft(data[:prefix-2], " ")))
 			if start == 1 {
 				start = 0
+			} else if start == 0 {
+				flags = ast.ListStartSet // 0 is the start, not "not set"
 			}
 		}
 		delimiter = data[prefix-2]
 	}
-	return p.list(data, ast.ListTypeOrdered, start, delimiter)
+	return p.list(data, ast.ListTypeOrdered|flags, start, delimiter)
 }
 
 func parseDefinitionList(p *Parser, data []byte) int {

@@ -23,6 +23,7 @@ const (
 	ListItemContainsBlock
 	ListItemBeginningOfList // Marks the first item emitted for a list.
 	ListItemEndOfList
+	ListStartSet // The parser read the start number of an ordered list, so Start 0 is a number.
 )
 
 // CellAlignFlags holds a type of alignment in a table cell.

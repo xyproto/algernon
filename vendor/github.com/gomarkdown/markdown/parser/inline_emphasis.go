@@ -100,18 +100,58 @@ func linkDestinationEnd(data []byte, i int) int {
 }
 
 func helperFindEmphChar(p *Parser, data []byte, c byte) int {
-	i := 0
 	// data is always a suffix of the buffer for the current Inline call.
 	// bracketTable indexes that whole buffer, so translate local offsets before
 	// looking up a closing bracket.
 	base := len(p.brackets.data) - len(data)
+	at := findEmphChar(p, data, base, c)
+	if at < 0 {
+		return 0
+	}
+	return at - base
+}
 
+// findEmphChar returns the index in the buffer of the Inline call of the
+// delimiter that helperFindEmphChar looks for, or -1 if there is none. data
+// starts at base in that buffer.
+//
+// Where the search goes on from depends only on where it is, so the result
+// is remembered for each place the search goes on from. A later search that
+// gets there takes it instead of walking on: without that, every opener
+// inside link text walked over all the links after it. A search that ends
+// before going on from a second place only got to the next special byte,
+// so it isn't remembered, which keeps the common case cheap.
+func findEmphChar(p *Parser, data []byte, base int, c byte) int {
+	memo := sliceOffsetOK(p.brackets.data, data, base)
+	var visited []int
+	done := func(at int) int {
+		if memo && len(visited) > 1 {
+			for _, pos := range visited {
+				textutil.MapSet(&p.brackets.emphFinds, emphFind{pos, c}, at)
+			}
+		}
+		return at
+	}
+	foundAt := func(i int) int { return done(base + i) }
+	foundOrNot := func(i int) int {
+		if i == 0 {
+			return done(-1)
+		}
+		return foundAt(i)
+	}
+	i := 0
 	for i < len(data) {
+		if memo {
+			if at, ok := p.brackets.emphFinds[emphFind{base + i, c}]; ok {
+				return done(at)
+			}
+			visited = append(visited, base+i)
+		}
 		for i < len(data) && data[i] != c && data[i] != '`' && data[i] != '[' && data[i] != '<' {
 			i++
 		}
 		if i >= len(data) {
-			return 0
+			return done(-1)
 		}
 		// do not count escaped chars; an even run of backslashes escapes
 		// itself, not the delimiter
@@ -120,7 +160,7 @@ func helperFindEmphChar(p *Parser, data []byte, c byte) int {
 			continue
 		}
 		if data[i] == c {
-			return i
+			return foundAt(i)
 		}
 
 		if data[i] == '<' {
@@ -149,7 +189,7 @@ func helperFindEmphChar(p *Parser, data []byte, c byte) int {
 				i++
 			}
 			if i >= len(data) {
-				return tmpI
+				return foundOrNot(tmpI)
 			}
 			i++
 		} else if data[i] == '[' {
@@ -165,7 +205,7 @@ func helperFindEmphChar(p *Parser, data []byte, c byte) int {
 				tmpI = emphAt - base
 			}
 			if !found {
-				return tmpI
+				return foundOrNot(tmpI)
 			}
 			close := closeAt - base
 			i = close + 1
@@ -173,11 +213,11 @@ func helperFindEmphChar(p *Parser, data []byte, c byte) int {
 				i++
 			}
 			if i >= len(data) {
-				return tmpI
+				return foundOrNot(tmpI)
 			}
 			if data[i] != '[' && data[i] != '(' { // not a link
 				if tmpI > 0 {
-					return tmpI
+					return foundOrNot(tmpI)
 				}
 				continue
 			}
@@ -189,17 +229,17 @@ func helperFindEmphChar(p *Parser, data []byte, c byte) int {
 			i++
 			for i < len(data) && data[i] != cc {
 				if tmpI == 0 && data[i] == c {
-					return i
+					return foundAt(i)
 				}
 				i++
 			}
 			if i >= len(data) {
-				return tmpI
+				return foundOrNot(tmpI)
 			}
 			i++
 		}
 	}
-	return 0
+	return done(-1)
 }
 
 // atWordBoundary returns true if what comes after data is not inside a word:

@@ -2,6 +2,7 @@ package parser
 
 import (
 	"bytes"
+	"strconv"
 	"unicode"
 
 	"github.com/gomarkdown/markdown/ast"
@@ -21,7 +22,7 @@ func sanitizeHeadingID(text string) string {
 		switch {
 		case r == '\u200c' || r == '\u200d':
 			// skip
-		case unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r):
+		case isHeadingIDChar(r):
 			if futureDash && len(anchorName) > 0 {
 				anchorName = append(anchorName, '-')
 			}
@@ -47,7 +48,7 @@ func (p *Parser) isPrefixHeading(data []byte) bool {
 
 	if p.extensions&SpaceHeadings != 0 {
 		level := textutil.SkipCharN(data, 0, '#', 6)
-		if level == len(data) || data[level] != ' ' {
+		if level == len(data) || data[level] != ' ' && data[level] != '\t' {
 			return false
 		}
 	}
@@ -55,11 +56,15 @@ func (p *Parser) isPrefixHeading(data []byte) bool {
 }
 
 // findBraceID finds a {#id} in data[from:end]. It returns the index j of the
-// first "{#", or end-1 when there is none, and the index k of the first '}'
-// after j, or end when there is none.
+// last "{#", or end-1 when there is none, and the index k of the first '}'
+// after j, or end when there is none. The last "{#" is used because an id
+// ends the line, and the text before it may contain "{#" too.
 func findBraceID(data []byte, from, end int) (j, k int) {
-	for j = from; j < end-1 && (data[j] != '{' || data[j+1] != '#'); j++ {
+	j = bytes.LastIndex(data[from:end], []byte("{#"))
+	if j < 0 {
+		return end - 1, end
 	}
+	j += from
 	for k = j + 1; k < end && data[k] != '}'; k++ {
 	}
 	return j, k
@@ -79,8 +84,10 @@ func isHeadingIDTrailer(data []byte) bool {
 // parseHeadingContent extracts the text range and optional {#id} for a heading
 // whose content starts at i and whose line ends just before the newline at end.
 // It returns the heading id ("" if none) and the index where the heading text
-// ends (after trimming a trailing {#id} and any closing '#' markers and spaces).
+// ends (after trimming a trailing {#id}, any closing '#' markers, and spaces
+// and tabs).
 func (p *Parser) parseHeadingContent(data []byte, i, end int) (id string, contentEnd int) {
+	end = backHSpace(data, i, end)
 	if p.extensions&HeadingIDs != 0 {
 		j, k := findBraceID(data, i, end)
 		// Extract the heading id only when the {#id} ends the heading,
@@ -90,19 +97,32 @@ func (p *Parser) parseHeadingContent(data []byte, i, end int) (id string, conten
 		// heading and reparse it as a separate block.
 		if j < end && k < end && isHeadingIDTrailer(data[k+1:end]) {
 			id = string(data[j+2 : k])
-			end = j
-			end = textutil.BackChar(data, end, ' ')
+			end = backHSpace(data, i, j)
 		}
 	}
-	// strip trailing closing '#' markers and surrounding spaces
-	for end > 0 && data[end-1] == '#' {
+	// strip trailing closing '#' markers and the spaces before them
+	textEnd := end
+	for end > i && data[end-1] == '#' {
 		if isEscape(data, end-1) {
 			break
 		}
 		end--
 	}
-	end = textutil.BackChar(data, end, ' ')
-	return id, end
+	// with SpaceHeadings a space comes before the closing '#' markers too,
+	// so that "## C#" keeps its '#'
+	if p.extensions&SpaceHeadings != 0 && end > i && !IsSpace(data[end-1]) {
+		end = textEnd
+	}
+	return id, backHSpace(data, i, end)
+}
+
+// backHSpace returns end moved back over the spaces and tabs before it, but
+// not before i.
+func backHSpace(data []byte, i, end int) int {
+	for end > i && (data[end-1] == ' ' || data[end-1] == '\t') {
+		end--
+	}
+	return end
 }
 
 // setHeadingID assigns block's id, auto-generating one from text when id is
@@ -121,9 +141,65 @@ func (p *Parser) autoHeadingID(block *ast.Heading, text []byte) {
 	p.allHeadingsWithAutoID = append(p.allHeadingsWithAutoID, block)
 }
 
+// isHeadingIDChar reports whether r is kept in a heading id.
+func isHeadingIDChar(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r)
+}
+
+// setTextHeadingIDs makes the automatic id of a heading with a link, an image
+// or inline HTML come from the text of the heading, as the ids of other
+// headings do. The id was made from the markup before the inline parse, so a
+// link target, a reference label or a tag became part of it. A footnote
+// reference contributes its number. A heading with no text keeps its id.
+func (p *Parser) setTextHeadingIDs() {
+	for _, h := range p.allHeadingsWithAutoID {
+		var text []byte
+		markup := false
+		ast.WalkFunc(h, func(node ast.Node, entering bool) ast.WalkStatus {
+			if !entering {
+				return ast.GoToNext
+			}
+			switch n := node.(type) {
+			case *ast.Link:
+				if n.NoteID > 0 {
+					text = strconv.AppendInt(append(text, ' '), int64(n.NoteID), 10)
+					return ast.SkipChildren
+				}
+				markup = true
+			case *ast.Image:
+				markup = true
+			case *ast.HTMLSpan:
+				// "<10 km/h>" is not a tag and the page shows it: it is text
+				if lit := n.Literal; len(lit) > 1 && (lit[1] == '/' || lit[1] == '!' || lit[1] == '?' || IsLetter(lit[1])) {
+					markup = true
+				} else {
+					text = append(text, lit...)
+				}
+			case *ast.Text, *ast.Code, *ast.Subscript, *ast.Superscript, *ast.Math:
+				text = append(text, node.AsLeaf().Literal...)
+			case *ast.Softbreak, *ast.Hardbreak, *ast.NonBlockingSpace:
+				text = append(text, ' ')
+			case *ast.Citation:
+				for _, dest := range n.Destination {
+					text = append(append(text, ' '), dest...)
+				}
+			case *ast.CrossReference:
+				text = append(append(text, ' '), n.Destination...)
+			case *ast.Callout:
+				text = append(append(text, ' '), n.ID...)
+			}
+			return ast.GoToNext
+		})
+		// sanitizeHeadingID returns "empty" for text with no letter, number or mark
+		if markup && bytes.IndexFunc(text, isHeadingIDChar) >= 0 {
+			h.HeadingID = sanitizeHeadingID(string(text))
+		}
+	}
+}
+
 func (p *Parser) prefixHeading(data []byte) int {
 	level := textutil.SkipCharN(data, 0, '#', 6)
-	i := textutil.SkipChar(data, level, ' ')
+	i := skipHSpace(data, level)
 	end := skipUntilChar(data, i, '\n')
 	id, textEnd := p.parseHeadingContent(data, i, end)
 	if textEnd > i {
@@ -155,7 +231,7 @@ func (p *Parser) isPrefixSpecialHeading(data []byte) bool {
 	}
 
 	if p.extensions&SpaceHeadings != 0 {
-		if data[2] != ' ' {
+		if data[2] != ' ' && data[2] != '\t' {
 			return false
 		}
 	}
@@ -163,7 +239,7 @@ func (p *Parser) isPrefixSpecialHeading(data []byte) bool {
 }
 
 func (p *Parser) prefixSpecialHeading(data []byte) int {
-	i := textutil.SkipChar(data, 2, ' ') // ".#" skipped
+	i := skipHSpace(data, 2) // ".#" skipped
 	end := skipUntilChar(data, i, '\n')
 	id, textEnd := p.parseHeadingContent(data, i, end)
 	if textEnd > i {

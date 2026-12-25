@@ -197,11 +197,7 @@ func nodeWithCaseConversion(n *RegexNode) *RegexNode {
 
 	if n.Ch > 0 {
 		ch := n.Ch
-		folds := unicode.IsLower(ch) || unicode.IsUpper(ch)
-		if n.Options&ECMAScript != 0 {
-			folds = unicode.SimpleFold(ch) != ch
-		}
-		if folds {
+		if unicode.SimpleFold(ch) != ch {
 			set := &CharSet{}
 			set.addChar(ch)
 			set.addCaseEquivalences(n.Options)

@@ -42,6 +42,8 @@ func oliPrefix(data []byte) int {
 	return i + 2
 }
 
+func itemPrefix(data []byte) int { return max(uliPrefix(data), oliPrefix(data)) }
+
 // returns definition list item prefix
 func dliPrefix(data []byte) int {
 	if len(data) < 2 {
@@ -74,6 +76,7 @@ func (p *Parser) list(data []byte, flags ast.ListType, start int, delim byte) in
 		Start:     start,
 		Delimiter: delim,
 	}
+	flags &^= ast.ListStartSet
 	block := p.AddBlock(list)
 
 	for i < len(data) {
@@ -121,17 +124,106 @@ func stripColumns(line []byte, n int) (pad int, rest []byte) {
 	return pad, line[i:]
 }
 
+// stripListIndent removes up to n columns of leading spaces and tabs from line,
+// returning the columns removed and the remainder (with any leftover columns
+// from a split tab prepended as spaces).
+func stripListIndent(line []byte, n int) (stripped int, rest []byte) {
+	col, i := 0, 0
+	for i < len(line) && col < n {
+		switch line[i] {
+		case ' ':
+			col++
+		case '\t':
+			col += 4 - col%4
+		default:
+			return col, line[i:]
+		}
+		i++
+	}
+	if col > n {
+		return n, withPad(col-n, line[i:])
+	}
+	return col, line[i:]
+}
+
+func isListItemLine(data []byte) bool {
+	return (uliPrefix(data) > 0 && !isHRule(data)) || oliPrefix(data) > 0
+}
+
+// isNestedListLine reports whether fullLine (with up-to-4-column stripped tail
+// chunk) starts a list item belonging to a nested list that began at lineCol
+// with nestCols of nested item markers.
+func isNestedListLine(fullLine, chunk []byte, lineCol, nestCols int) bool {
+	if isListItemLine(chunk) {
+		return true
+	}
+	if _, rest := stripListIndent(fullLine, lineCol); isListItemLine(rest) {
+		return true
+	}
+	if nestCols > 0 {
+		if _, rest := stripListIndent(fullLine, lineCol+nestCols); isListItemLine(rest) {
+			return true
+		}
+	}
+	return false
+}
+
+// nestedItemPrefixes skips the markers of any nested list items at the start
+// of data (each followed by spaces, as listItem skips them) and returns the
+// remaining slice, the columns skipped in total, and the columns of the first
+// nested item's marker (and trailing spaces) from startCol.
+func nestedItemPrefixes(data []byte, startCol int) (rest []byte, totalCols, firstCols int) {
+	col := startCol
+	rest = data
+	for len(rest) > 0 && !isHRule(rest) {
+		n := itemPrefix(rest)
+		if n == 0 {
+			break
+		}
+		n = textutil.SkipChar(rest, n, ' ')
+		for _, c := range rest[:n] {
+			if c == '\t' {
+				col += 4 - col%4
+			} else {
+				col++
+			}
+		}
+		if firstCols == 0 {
+			firstCols = col - startCol
+		}
+		rest = rest[n:]
+	}
+	return rest, col - startCol, firstCols
+}
+
+// isListQuoteLine reports whether fullLine (whose up-to-4-column stripped tail
+// is chunk) continues a block quote that starts at column quoteCol.
+func isListQuoteLine(fullLine, chunk []byte, quoteCol int) bool {
+	if quotePrefix(chunk) > 0 {
+		return true
+	}
+	pad, rest := stripColumns(fullLine, quoteCol)
+	return pad <= 3 && quotePrefix(withPad(pad, rest)) > 0
+}
+
 // trackListFence updates marker and reports whether this line belongs to an
 // indented fence or starts an unindented fence that ends the list.
-func trackListFence(line []byte, indent int, marker *string) (verbatim, endList bool) {
+func trackListFence(fullLine, chunk []byte, indent, fenceCol int, marker *string) (verbatim, endList bool) {
 	if *marker != "" && indent > 0 {
-		if _, closing := isFenceLine(line, nil, *marker); closing != "" {
+		if _, closing := isFenceLine(chunk, nil, *marker); closing != "" {
 			*marker = ""
+		} else if fenceCol > indent {
+			pad, rest := stripColumns(fullLine, fenceCol)
+			if pad <= 3 {
+				if _, closing := isFenceLine(withPad(pad, rest), nil, *marker); closing != "" {
+					*marker = ""
+				}
+			}
 		}
 		return true, false
 	}
 	*marker = ""
-	_, opening := isFenceLine(line, nil, "")
+	_, opening := isFenceLine(chunk, nil, "")
 	if opening == "" {
 		return false, false
 	}
@@ -183,6 +275,15 @@ func (p *Parser) listItem(data []byte, flags *ast.ListType) int {
 	// find the end of the line
 	line := i
 	i = lineEnd(data, i)
+	// the column of the content, past a tab after the marker
+	lineCol := 0
+	for _, c := range data[:line] {
+		if c == '\t' {
+			lineCol += 4 - lineCol%4
+		} else {
+			lineCol++
+		}
+	}
 
 	// get working buffer
 	var raw bytes.Buffer
@@ -192,19 +293,47 @@ func (p *Parser) listItem(data []byte, flags *ast.ListType) int {
 	fenceMarker := ""
 	// the columns before the opening fence, which the lines inside it lose
 	fenceIndent := 0
-	// The item has a ~~~ fence before any sublist, so its content must be
-	// parsed as blocks even if the list is tight. Inline parsing turns only
-	// a ``` fence into code.
-	hasTildeFence := false
-	// an item can start with a fence, which then starts after the marker
-	if !isDefinitionList && p.extensions&FencedCode != 0 {
-		if _, marker := isFenceLine(data[line:i], nil, ""); marker != "" {
-			fenceMarker, fenceIndent = marker, line
-			hasTildeFence = marker[0] == '~'
+	// the columns of the markers of nested items between those and the fence,
+	// by which the closing line can be indented more
+	fenceNest := 0
+	// parseBlocks is set when the content must be parsed as blocks, even if
+	// the list is tight. Inline parsing turns a ``` fence into code, but it
+	// leaves a ~~~ fence, a heading, a block quote and a nested item's fence
+	// as text.
+	parseBlocks := false
+	// A term of a definition list is a single line, so it has no fence.
+	trackFences := p.extensions&FencedCode != 0 && *flags&ast.ListTypeTerm == 0
+	// the first line can start a fence, a heading or a block quote after the
+	// markers of nested items
+	first := data[line:i]
+	rest, nestCols, firstNestCols := nestedItemPrefixes(first, lineCol)
+	nested := len(rest) < len(first)
+	if trackFences {
+		if _, marker := isFenceLine(rest, nil, ""); marker != "" {
+			fenceMarker, fenceIndent, fenceNest = marker, lineCol, nestCols
+			parseBlocks = marker[0] == '~' || nested
 		}
 	}
+	// a nested list or a horizontal rule on the first line, as in "- - a"
+	nested = nested && *flags&ast.ListTypeTerm == 0
+	if nested || len(first) > 0 && isHRule(first) {
+		parseBlocks = true
+	}
+	if len(rest) > 0 && (p.isPrefixHeading(rest) || p.isPrefixSpecialHeading(rest)) {
+		parseBlocks = true
+	}
+	// track an active block quote started on the first line of this item (or of
+	// a nested item on a later line) so its continuation lines keep the columns
+	// needed by any nested items
+	quoteActive := false
+	quoteIndent, quoteNest, quoteMinIndent := 0, 0, 0
+	if *flags&ast.ListTypeTerm == 0 && quotePrefix(rest) > 0 {
+		quoteActive = true
+		quoteIndent, quoteNest, quoteMinIndent = lineCol, nestCols, min(lineCol, 4)
+		parseBlocks = true
+	}
 	// the column where the content of the item starts
-	contentIndent := min(line, 4)
+	contentIndent := min(lineCol, 4)
 
 	// put the first line into the working buffer
 	raw.Write(data[line:i])
@@ -220,6 +349,7 @@ gatherlines:
 		// and move on to the next line
 		var blank bool
 		if i, blank = nextGatheredLine(data, line, i, &containsBlankLine); blank {
+			quoteActive = false
 			line = i
 			continue
 		}
@@ -230,8 +360,8 @@ gatherlines:
 		chunk := data[line+indentIndex : i]
 
 		opensFence := false
-		if !isDefinitionList && p.extensions&FencedCode != 0 {
-			verbatim, endList := trackListFence(chunk, indent, &fenceMarker)
+		if trackFences {
+			verbatim, endList := trackListFence(data[line:i], chunk, indent, fenceIndent+fenceNest, &fenceMarker)
 			if endList {
 				*flags |= ast.ListItemEndOfList
 				break gatherlines
@@ -245,7 +375,7 @@ gatherlines:
 				// does the closing line, unless that leaves it indented too
 				// much to close the fence.
 				pad, rest := stripColumns(data[line:i], fenceIndent)
-				if fenceMarker != "" || pad+textutil.SkipChar(rest, 0, ' ') <= 3 {
+				if fenceMarker != "" || pad+textutil.SkipChar(rest, 0, ' ') <= 3+fenceNest {
 					raw.WriteString(strings.Repeat(" ", pad))
 					chunk = rest
 				}
@@ -253,10 +383,10 @@ gatherlines:
 				line = i
 				continue
 			}
-			fenceIndent = indent
+			fenceIndent, fenceNest = indent, 0
 			opensFence = fenceMarker != ""
 			if opensFence && sublist == 0 && fenceMarker[0] == '~' {
-				hasTildeFence = true
+				parseBlocks = true
 			}
 		}
 
@@ -264,13 +394,23 @@ gatherlines:
 		// evaluate how this line fits in
 		switch {
 		// is this a nested list item?
-		case (uliPrefix(chunk) > 0 && !isHRule(chunk)) || oliPrefix(chunk) > 0 || definitionItem:
+		case isListItemLine(chunk) || definitionItem || (nested && isNestedListLine(data[line:i], chunk, lineCol, nestCols)):
 
 			// the columns before chunk
 			chunkIndent := indent
-			// if indent is 4 or more spaces on unordered or ordered lists
-			// we need to add leadingWhiteSpaces + 1 spaces in the beginning of the chunk
-			if indentIndex >= 4 && !definitionItem {
+			if nested && !definitionItem {
+				// the nested list started on the first line, so its items line
+				// up with the content of that line
+				chunkIndent, chunk = stripListIndent(data[line:i], lineCol)
+				// not indented to the content of the first nested item, so it
+				// is the next item and not a child
+				if n := textutil.SkipChar(chunk, 0, ' '); n < firstNestCols {
+					chunkIndent += n
+					chunk = chunk[n:]
+				}
+			} else if indentIndex >= 4 && !definitionItem {
+				// if indent is 4 or more spaces on unordered or ordered lists
+				// we need to add leadingWhiteSpaces + 1 spaces in the beginning of the chunk
 				leadingWhiteSpaces := textutil.SkipChar(chunk, 0, ' ')
 				chunkIndent = indentIndex - (leadingWhiteSpaces + 1)
 				chunk = data[line+chunkIndent : i]
@@ -293,21 +433,26 @@ gatherlines:
 				*flags |= ast.ListItemContainsBlock
 			}
 
-			// A nested item can start with a fence. Its lines must then lose
-			// only the columns that its first line loses, as the nested item
-			// needs them at its content column.
-			if !isDefinitionList && !definitionItem && p.extensions&FencedCode != 0 {
-				prefix := uliPrefix(chunk)
-				if prefix == 0 {
-					prefix = oliPrefix(chunk)
+			// A nested item can start with a fence or a block quote. Its lines
+			// must then lose only the columns that its first line loses, as the
+			// nested item needs them at its content column.
+			quoteActive = false
+			if !definitionItem {
+				rest, nestCols, _ := nestedItemPrefixes(chunk, chunkIndent)
+				if trackFences {
+					if _, marker := isFenceLine(rest, nil, ""); marker != "" {
+						fenceMarker, fenceIndent, fenceNest = marker, chunkIndent, nestCols
+					}
 				}
-				if _, marker := isFenceLine(chunk[prefix:], nil, ""); marker != "" {
-					fenceMarker, fenceIndent = marker, chunkIndent
+				if quotePrefix(rest) > 0 {
+					quoteActive = true
+					quoteIndent, quoteNest, quoteMinIndent = chunkIndent, nestCols, min(chunkIndent+nestCols, 4)
 				}
 			}
 
-			// is this the first item in the nested list?
-			if sublist == 0 {
+			// is this the first item in the nested list? If that began on the
+			// first line, it is parsed with the rest of the item.
+			if sublist == 0 && !nested {
 				sublist = raw.Len()
 				// in the case of dliPrefix we are too late and need to search back for the definition item, which
 				// should be on the previous line, we then adjust sublist to start there.
@@ -326,6 +471,13 @@ gatherlines:
 			}
 			*flags |= ast.ListItemContainsBlock
 
+		// the next line of the block quote that the item (or a nested item)
+		// starts with. It keeps the columns that any nested items need.
+		case quoteActive && indent >= quoteMinIndent && isListQuoteLine(data[line:i], chunk, quoteIndent+quoteNest):
+			var pad int
+			pad, chunk = stripColumns(data[line:i], quoteIndent)
+			raw.WriteString(strings.Repeat(" ", pad))
+
 		case quotePrefix(chunk) > 0 && indent < 4:
 			*flags |= ast.ListItemEndOfList
 			break gatherlines
@@ -341,12 +493,15 @@ gatherlines:
 		// (regardless of the indentation of the beginning of the item)
 		case containsBlankLine && indent < 4:
 			if *flags&ast.ListTypeDefinition != 0 && i < len(data)-1 {
-				// is the next item still a part of this list?
-				next := skipUntilChar(data, i, '\n')
+				// is the next item still a part of this list? It is if this
+				// line is a term: the next line, or the first one after
+				// empty lines, is a definition. The term is a single line,
+				// as at the start of a list.
+				next := i
 				for next < len(data)-1 && data[next] == '\n' {
 					next++
 				}
-				if i < len(data)-1 && data[i] != ':' && next < len(data)-1 && data[next] != ':' {
+				if dliPrefix(data[next:]) == 0 {
 					*flags |= ast.ListItemEndOfList
 				}
 			} else {
@@ -387,10 +542,13 @@ gatherlines:
 	p.AddBlock(listItem)
 
 	// render the contents of the list item
-	if (*flags&ast.ListItemContainsBlock != 0 || hasTildeFence) && *flags&ast.ListTypeTerm == 0 {
+	if (*flags&ast.ListItemContainsBlock != 0 || parseBlocks) && *flags&ast.ListTypeTerm == 0 {
 		p.Block(rawBytes[:itemEnd])
 	} else {
-		para := &ast.Paragraph{Container: ast.Container{Content: rawBytes[:itemEnd]}}
+		// as in renderParagraph, drop the trailing newline and spaces: there is no
+		// next line to break to
+		content := bytes.TrimRight(rawBytes[:itemEnd], " \n")
+		para := &ast.Paragraph{Container: ast.Container{Content: content}}
 		p.addChild(para)
 	}
 	if sublist > 0 {

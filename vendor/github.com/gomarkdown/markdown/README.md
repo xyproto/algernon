@@ -379,6 +379,8 @@ implements the following extensions:
   With `Attributes`, an attribute can also go on the line after the block in
   kramdown style, as `{: key="value"}`.
 
+  In a value, write `\"` for a quote and `\\` for a backslash.
+
 - **Inline attributes**. With the `InlineAttributes` extension, attributes
   can follow a link or an image:
 

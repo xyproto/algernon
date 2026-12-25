@@ -59,7 +59,9 @@ func (x *blockIndex) ensureFences(prefix string) map[string][]int {
 		end := start + n
 		line := x.data[start:end]
 		if prefix != "" {
-			line = line[prefixedBlock(line, prefix):]
+			if pre := prefixedBlock(line, prefix); pre > 0 {
+				line = withPad(prefixedLineContent(line, pre))
+			}
 		}
 		if marker := closingFence(line); marker != "" {
 			closers[marker] = append(closers[marker], start)

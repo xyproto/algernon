@@ -19,6 +19,13 @@ func sliceOffset(whole, part []byte) (int, bool) {
 	return base, base >= 0 && &whole[base] == &part[0]
 }
 
+// sliceOffsetOK reports whether part is the suffix of whole that starts at
+// base.
+func sliceOffsetOK(whole, part []byte, base int) bool {
+	at, ok := sliceOffset(whole, part)
+	return ok && at == base
+}
+
 // IsEmpty returns the length of a blank line at the start of data,
 // or 0 if the line is not blank. It is okay to call on an empty buffer.
 func IsEmpty(data []byte) int {

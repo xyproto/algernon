@@ -81,7 +81,7 @@ func leftAngle(p *Parser, data []byte, offset int) (int, ast.Node) {
 		return end, htmlTag
 	}
 
-	link := unescapeBytes(data[1 : end-1])
+	link := unescapeURL(data[1 : end-1])
 	if len(link) == 0 {
 		return end, nil
 	}
@@ -212,22 +212,9 @@ func autoLink(p *Parser, data []byte, offset int) (int, ast.Node) {
 		linkEnd++
 	}
 
-	// Skip punctuation at the end of the link
-	if (data[linkEnd-1] == '.' || data[linkEnd-1] == ',') && data[linkEnd-2] != '\\' {
-		linkEnd--
-	}
+	linkEnd = trimLinkEnd(data, linkEnd)
 
-	// But don't skip semicolon if it's a part of escaped entity:
-	if data[linkEnd-1] == ';' && data[linkEnd-2] != '\\' && !linkEndsWithEntity(data, linkEnd) {
-		linkEnd--
-	}
-
-	// Drop closing ')', ']' or '}' that have no opener inside the link:
-	// "((see https://x.org/a))" ends before both, but a balanced pair at the
-	// end of a URL (https://en.wikipedia.org/wiki/Go_(language)) stays.
-	linkEnd = trimUnbalancedClosers(data, linkEnd)
-
-	link := unescapeBytes(data[:linkEnd])
+	link := unescapeURL(data[:linkEnd])
 	if len(link) > 0 {
 		node := &ast.Link{
 			Destination: link,
@@ -239,24 +226,39 @@ func autoLink(p *Parser, data []byte, offset int) (int, ast.Node) {
 	return linkEnd, nil
 }
 
-// trimUnbalancedClosers returns end moved back past every trailing ')', ']'
-// or '}' that has more closers than openers of its kind in data[:end].
-func trimUnbalancedClosers(data []byte, end int) int {
+// trimLinkEnd returns end moved back past the characters after a bare URL that
+// belong to the text around it:
+//   - punctuation, as in "is it https://x.org/a?" with the quotes. It stays if
+//     it's escaped with a backslash, and a ';' stays if it ends an entity.
+//   - every ')', ']' or '}' that has no opener inside the link:
+//     "((see https://x.org/a))" ends before both, but a balanced pair at the
+//     end of a URL (https://en.wikipedia.org/wiki/Go_(language)) stays.
+func trimLinkEnd(data []byte, end int) int {
+	const closers, openers = ")]}", "([{"
 	// excess[i] is closers minus openers for "()", "[]" and "{}".
 	var excess [3]int
 	for _, c := range data[:end] {
-		if i := strings.IndexByte("([{", c); i >= 0 {
+		if i := strings.IndexByte(openers, c); i >= 0 {
 			excess[i]--
-		} else if i := strings.IndexByte(")]}", c); i >= 0 {
+		} else if i := strings.IndexByte(closers, c); i >= 0 {
 			excess[i]++
 		}
 	}
-	for end > 0 {
-		i := strings.IndexByte(")]}", data[end-1])
-		if i < 0 || excess[i] <= 0 {
+	// Only the last '&' can start an entity that ends the link.
+	entityEnd := 0
+	if i := bytes.LastIndexByte(data[:end], '&'); i >= 0 {
+		entityEnd = findEntityEnd(data, i)
+	}
+	for end > 1 {
+		c := data[end-1]
+		if i := strings.IndexByte(closers, c); i >= 0 {
+			if excess[i] <= 0 {
+				break
+			}
+			excess[i]--
+		} else if strings.IndexByte("?!.,:;'\"", c) < 0 || isEscape(data, end-1) || end == entityEnd {
 			break
 		}
-		excess[i]--
 		end--
 	}
 	return end

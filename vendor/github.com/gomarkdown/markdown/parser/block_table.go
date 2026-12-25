@@ -256,7 +256,20 @@ func (p *Parser) tableStart(data []byte) (header []byte, size int, columns []ast
 	}
 
 	size, columns = p.tableDelimiter(data, i, colCount)
+	if header == nil && size > 0 && !p.startsWithTableRow(data[size:]) {
+		// Only a delimiter row is text, which an empty table would drop.
+		return nil, 0, nil
+	}
 	return header, size, columns
+}
+
+// startsWithTableRow reports whether the line at data is a row of a table body.
+func (p *Parser) startsWithTableRow(data []byte) bool {
+	if len(data) == 0 {
+		return false
+	}
+	pipes := bytes.Count(data[:skipUntilChar(data, 0, '\n')], []byte("|"))
+	return !p.tableRowEnds(data, pipes)
 }
 
 // tableDelimiter parses the delimiter row at data[i:], which must have
@@ -267,11 +280,8 @@ func (p *Parser) tableDelimiter(data []byte, i, colCount int) (size int, columns
 	}
 	columns = make([]ast.CellAlignFlags, colCount)
 
-	// In CommonMark mode the pipe can be indented up to 3 spaces.
-	pipe := i
-	if p.Opts.Flags&CommonMark != 0 {
-		pipe = textutil.SkipCharN(data, i, ' ', 3)
-	}
+	// The pipe can be indented up to 3 spaces.
+	pipe := textutil.SkipCharN(data, i, ' ', 3)
 	if textutil.ByteAt(data, pipe, '|') && !isEscape(data, pipe) {
 		i = pipe + 1
 	}
@@ -338,6 +348,22 @@ func (p *Parser) tableDelimiter(data []byte, i, colCount int) (size int, columns
 	return
 }
 
+// tableIndent returns the length of the up to 3 spaces before a table. With 4
+// the line is code.
+func tableIndent(data []byte) int {
+	return textutil.SkipCharN(data, 0, ' ', 3)
+}
+
+// indentedTable parses a table whose header may be indented, as a table
+// without its indentation.
+func (p *Parser) indentedTable(data []byte) int {
+	indent := tableIndent(data)
+	if n := p.table(data[indent:]); n > 0 {
+		return indent + n
+	}
+	return 0
+}
+
 func (p *Parser) table(data []byte) int {
 	i, columns, table := p.tableHeader(data, true)
 	if i == 0 {
@@ -354,7 +380,7 @@ func (p *Parser) table(data []byte) int {
 			}
 		}
 
-		if pipes == 0 {
+		if p.tableRowEnds(data[rowStart:], pipes) {
 			i = rowStart
 			break
 		}
@@ -366,7 +392,13 @@ func (p *Parser) table(data []byte) int {
 			continue
 		}
 
-		p.tableRow(data[rowStart:i], columns, false)
+		row := data[rowStart:i]
+		// If the table starts with a pipe, so do its rows, and the spaces
+		// before that pipe aren't a cell. Otherwise they are an empty one.
+		if first := skipHSpace(row, 0); data[0] == '|' && textutil.ByteAt(row, first, '|') {
+			row = row[first:]
+		}
+		p.tableRow(row, columns, false)
 	}
 	if p.extensions&Mmark == 0 {
 		return i

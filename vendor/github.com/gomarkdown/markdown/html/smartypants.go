@@ -33,6 +33,8 @@ func byteAt(text []byte, i int) byte {
 	return text[i]
 }
 
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
 func tolower(c byte) byte {
 	if c >= 'A' && c <= 'Z' {
 		return c - 'A' + 'a'
@@ -63,7 +65,12 @@ var quoteState = [4][4]int8{
 }
 
 func smartQuote(out *bytes.Buffer, previous, next, quote byte, isOpen *bool, addNBSP bool) {
-	switch quoteState[quoteContext(previous)][quoteContext(next)] {
+	state := quoteState[quoteContext(previous)][quoteContext(next)]
+	if next == 0 && (previous == '(' || previous == '[' || previous == '{') {
+		// ("*text*"): the quote ends its text node, but not the brackets.
+		state = 1
+	}
+	switch state {
 	case -1:
 		*isOpen = false
 	case 0:
@@ -99,6 +106,13 @@ func (r *SPRenderer) smartSingleQuote(out *bytes.Buffer, previousChar byte, text
 
 		if t1 == '\'' {
 			return r.smartDoubledQuote(out, previousChar, text)
+		}
+
+		// a decade abbreviation such as '80s: the apostrophe is not a quote
+		if len(text) >= 4 && isDigit(text[1]) && isDigit(text[2]) && tolower(text[3]) == 's' &&
+			(len(text) == 4 || wordBoundary(text[4])) {
+			out.WriteString("&rsquo;")
+			return 0
 		}
 
 		for _, suffix := range [...]string{"s", "t", "m", "d", "re", "ll", "ve"} {
@@ -308,14 +322,23 @@ func NewSmartypantsRenderer(flags Flags) *SPRenderer {
 
 // Process is the entry point of the Smartypants renderer.
 func (r *SPRenderer) Process(w io.Writer, text []byte) {
+	r.process(w, text, 0)
+}
+
+// process is Process for text that comes after the character previous, or 0
+// if that is not known.
+func (r *SPRenderer) process(w io.Writer, text []byte, previous byte) {
 	mark := 0
 	for i := 0; i < len(text); i++ {
 		if action := r.callbacks[text[i]]; action != nil {
 			if i > mark {
 				w.Write(text[mark:i])
 			}
+			if i > 0 {
+				previous = text[i-1]
+			}
 			r.tmp.Reset()
-			i += action(&r.tmp, byteAt(text, i-1), text[i:])
+			i += action(&r.tmp, previous, text[i:])
 			w.Write(r.tmp.Bytes())
 			mark = i + 1
 		}

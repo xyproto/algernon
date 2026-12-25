@@ -16,6 +16,14 @@ type bracketTable struct {
 	// emphasis is known to fail. The search only depends on where it is, so
 	// a later search that gets there stops instead of scanning on.
 	emphFails map[emphSearch]struct{}
+	// emphFinds records the result of findEmphChar from places its search
+	// went on from, as the result only depends on that place.
+	emphFinds map[emphFind]int
+}
+
+type emphFind struct {
+	pos int
+	c   byte
 }
 
 type emphSearch struct {

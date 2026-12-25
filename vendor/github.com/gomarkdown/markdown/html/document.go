@@ -16,6 +16,8 @@ func (r *Renderer) RenderHeader(w io.Writer, doc ast.Node) {
 	// the previous document's heading nodes alive.
 	r.headingIDs = make(map[string]int)
 	r.headingAnchors = nil
+	r.footnoteRefIDs = make(map[string]int)
+	r.footnoteFirstRef = nil
 	root, ok := doc.(*ast.Document)
 	r.commonMark = ok && root.CommonMark
 	r.writeDocumentHeader(w)
@@ -52,7 +54,7 @@ func (r *Renderer) writeDocumentHeader(w io.Writer) {
 	var title bytes.Buffer
 	EscapeHTML(&title, []byte(r.Opts.Title))
 	if r.Opts.Flags&Smartypants != 0 {
-		r.sr.Process(w, title.Bytes())
+		r.sr.process(w, title.Bytes(), ' ')
 	} else {
 		title.WriteTo(w)
 	}
@@ -115,6 +117,19 @@ func (r *Renderer) writeTOC(w io.Writer, doc ast.Node) {
 			return ast.GoToNext
 		}
 		if inHeading {
+			// The entry is a link itself and links can't be nested, so a
+			// link in the heading only gives its text. A footnote, citation,
+			// cross reference or index entry has no text of its own here,
+			// and its id belongs to the heading element.
+			switch node := node.(type) {
+			case *ast.Link:
+				if node.NoteID != 0 {
+					return ast.SkipChildren
+				}
+				return ast.GoToNext
+			case *ast.Citation, *ast.CrossReference, *ast.Index:
+				return ast.SkipChildren
+			}
 			return r.RenderNode(&buf, node, entering)
 		}
 		return ast.GoToNext

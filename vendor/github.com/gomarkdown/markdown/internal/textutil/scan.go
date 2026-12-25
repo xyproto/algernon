@@ -48,3 +48,19 @@ func BackChar(data []byte, i int, c byte) int {
 	}
 	return i
 }
+
+// FenceLength returns a fence length longer than any run of c in text.
+func FenceLength(text []byte, c byte) int {
+	fenceLen, run := 1, 0
+	for _, ch := range text {
+		if ch == c {
+			run++
+			if run >= fenceLen {
+				fenceLen = run + 1
+			}
+		} else {
+			run = 0
+		}
+	}
+	return fenceLen
+}

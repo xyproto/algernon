@@ -15,7 +15,7 @@ const (
 	Autolink                                      // Detect embedded URLs that are not explicitly marked
 	Strikethrough                                 // Strikethrough text using ~~test~~
 	LaxHTMLBlocks                                 // Loosen up HTML block parsing rules
-	SpaceHeadings                                 // Be strict about prefix heading rules
+	SpaceHeadings                                 // Be strict about prefix heading rules: a space separates the #s from the text
 	HardLineBreak                                 // Translate newlines into line breaks
 	NonBlockingSpace                              // Translate backslash-space into a non-breaking space
 	TabSizeEight                                  // Expand tabs to eight spaces instead of four
@@ -103,7 +103,7 @@ func NewWithExtensions(extension Extensions) *Parser {
 	doc := &ast.Document{}
 	p := Parser{
 		refs:                 make(map[string]*reference),
-		refsRecord:           make(map[string]struct{}),
+		noteSlugs:            make(map[string]*reference),
 		maxNesting:           maxNesting,
 		Doc:                  doc,
 		extensions:           extension,
