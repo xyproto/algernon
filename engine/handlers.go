@@ -555,6 +555,8 @@ func (ac *Config) RegisterHandlers(mux *http.ServeMux, handlePath, servedir stri
 		theme = "gray"
 	}
 
+	ac.recordServedDir(mux, handlePath, servedir, addDomain)
+
 	// Handle all requests with this function.
 	// Requests are rejected by permissionMiddleware, which wraps the mux.
 	allRequests := func(w http.ResponseWriter, req *http.Request) {

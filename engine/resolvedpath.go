@@ -40,12 +40,7 @@ func (ac *Config) accessStatus(w http.ResponseWriter, req *http.Request, urlpath
 	if ac.perm == nil {
 		return 0
 	}
-	pathReq := *req
-	pathURL := *req.URL
-	pathURL.Path = urlpath
-	pathURL.RawPath = ""
-	pathReq.URL = &pathURL
-	if ac.permissionRejected(w, &pathReq) {
+	if ac.permissionRejected(w, requestWithPath(req, urlpath)) {
 		return http.StatusForbidden
 	}
 	return 0

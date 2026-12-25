@@ -69,6 +69,8 @@ type Config struct {
 	defaultBoltFilename          string // default bolt database file, for some operating systems
 	defaultLogFile               string // default log file, for some operating systems
 	defaultRedisColonPort        string
+	servedMux                    *http.ServeMux
+	servedDirs                   map[string]servedDir
 	serverDirOrFilename          string // exposed to the server configuration scripts(s)
 	serverAddr                   string // exposed to the server configuration scripts(s)
 	serverConfScript             string // exposed to the server configuration scripts(s)

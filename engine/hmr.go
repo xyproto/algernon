@@ -32,6 +32,7 @@ func servableByHMR(filename string) bool {
 // JSX or JS file so the browser can hot-swap it without reloading the page.
 func (ac *Config) HMRUpdateHandler(w http.ResponseWriter, req *http.Request) {
 	relPath := strings.TrimPrefix(req.URL.Path, hmrUpdatePrefix)
+	urlpath := "/" + relPath
 	if relPath == "" {
 		http.Error(w, "missing path", http.StatusBadRequest)
 		return
@@ -43,18 +44,15 @@ func (ac *Config) HMRUpdateHandler(w http.ResponseWriter, req *http.Request) {
 	}
 
 	// Canonicalize the server root.
-	serverRoot, err := filepath.Abs(ac.serverDirOrFilename)
+	servedRoot, status := ac.servedRoot(req, urlpath)
+	if status != 0 {
+		http.Error(w, http.StatusText(status), status)
+		return
+	}
+	serverRoot, err := filepath.Abs(servedRoot)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
-	}
-	if ac.serverAddDomain {
-		domain, ok := domainDirectory(utils.GetDomain(req))
-		if !ok {
-			http.Error(w, "Bad Request", http.StatusBadRequest)
-			return
-		}
-		serverRoot = filepath.Join(serverRoot, domain)
 	}
 	if resolved, err := filepath.EvalSymlinks(serverRoot); err == nil {
 		serverRoot = resolved
@@ -87,8 +85,8 @@ func (ac *Config) HMRUpdateHandler(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	for _, urlpath := range []string{"/" + strings.TrimPrefix(req.URL.Path, hmrUpdatePrefix), "/" + filepath.ToSlash(rootRelPath)} {
-		if status := ac.accessStatus(w, req, urlpath); status != 0 {
+	for _, p := range []string{urlpath, "/" + filepath.ToSlash(rootRelPath)} {
+		if status := ac.accessStatus(w, req, p); status != 0 {
 			ac.refuse(w, req, status)
 			return
 		}
