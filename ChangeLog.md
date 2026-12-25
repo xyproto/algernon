@@ -1,5 +1,12 @@
 # Changelog
 
+Changes from 1.19.3 to 1.19.4
+=============================
+
+* security: HMR endpoint: only serve files from served directories
+* security: Compare permission prefixes w/ Unicode case folding and normalization
+* Update dependencies.
+
 Changes from 1.19.2 to 1.19.3
 =============================
 
