@@ -11,6 +11,8 @@ import (
 	"github.com/xyproto/algernon/platformdep"
 	"github.com/xyproto/algernon/utils"
 	"github.com/xyproto/sheepcounter"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 // canonicalPathMiddleware canonicalizes the request path before the mux, the
@@ -51,18 +53,31 @@ func (ac *Config) permissionMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func asciiFold(r rune) (rune, bool) {
-	for _, c := range []rune{unicode.ToLower(r), unicode.ToUpper(r)} {
-		if c < utf8.RuneSelf {
-			return unicode.ToLower(c), true
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
 		}
 	}
-	for c := unicode.SimpleFold(r); c != r; c = unicode.SimpleFold(c) {
-		if c < utf8.RuneSelf {
-			return unicode.ToLower(c), true
-		}
+	return true
+}
+
+func foldPath(p string) string {
+	if isASCII(p) {
+		return p
 	}
-	return r, false
+	p = strings.Map(func(r rune) rune {
+		switch {
+		case r == 'ı':
+			return 'i'
+		case unicode.In(r, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
+			return -1
+		}
+		return r
+	}, p)
+	p = cases.Fold().String(norm.NFD.String(p))
+	p = strings.ReplaceAll(norm.NFD.String(p), "i\u0307", "i")
+	return norm.NFC.String(p)
 }
 
 func isShortFilename(segment string) bool {
@@ -80,14 +95,7 @@ func isShortFilename(segment string) bool {
 }
 
 func permissionPath(p string, windows bool) (string, bool) {
-	var sb strings.Builder
-	for _, r := range p {
-		if r >= utf8.RuneSelf {
-			r, _ = asciiFold(r)
-		}
-		sb.WriteRune(r)
-	}
-	folded := sb.String()
+	folded := foldPath(p)
 	if !windows {
 		return folded, true
 	}
@@ -114,10 +122,5 @@ func (ac *Config) permissionRejected(w http.ResponseWriter, req *http.Request) b
 	if alt == req.URL.Path {
 		return false
 	}
-	altReq := *req
-	altURL := *req.URL
-	altURL.Path = alt
-	altURL.RawPath = ""
-	altReq.URL = &altURL
-	return ac.perm.Rejected(w, &altReq)
+	return ac.perm.Rejected(w, requestWithPath(req, alt))
 }

@@ -194,3 +194,34 @@ func TestPermissionMiddlewareFoldedPath(t *testing.T) {
 		t.Errorf("GET /public.txt gave status %d", w.Code)
 	}
 }
+
+func TestFoldPath(t *testing.T) {
+	for _, tt := range [][2]string{
+		{"/staff", "/ﬆaff"},
+		{"/staff", "/staﬀ"},
+		{"/password", "/paßword"},
+		{"/password", "/PAẞWORD"},
+		{"/files", "/ﬁles"},
+		{"/office", "/oﬃce"},
+		{"/büro", "/bu\u0308ro"},
+		{"/büro", "/BU\u0308RO"},
+		{"/bu\u0308ro", "/BÜRO"},
+		{"/admin", "/adm\u0130n"},
+		{"/admin", "/adm\u0131n"},
+		{"/adm\u0130n", "/admi\u0307n"},
+		{"/admin", "/ad\u200cmin"},
+		{"/data", "/da\u00adta"},
+	} {
+		if a, b := strings.ToLower(foldPath(tt[0])), strings.ToLower(foldPath(tt[1])); a != b {
+			t.Errorf("%q and %q fold to %q and %q", tt[0], tt[1], a, b)
+		}
+	}
+	for _, tt := range [][2]string{{"/resume", "/résumé"}, {"/buro", "/büro"}} {
+		if foldPath(tt[0]) == foldPath(tt[1]) {
+			t.Errorf("%q and %q fold to the same path", tt[0], tt[1])
+		}
+	}
+	if got := foldPath("/\xff\xfeadmin"); !strings.HasSuffix(got, "admin") {
+		t.Errorf("a path with invalid UTF-8 was cut short: %q", got)
+	}
+}

@@ -198,7 +198,7 @@ func (ac *Config) LoadServerConfigFunctions(L *lua.LState, filename string) erro
 	// as having *user* rights.
 	L.SetGlobal("AddUserPrefix", L.NewFunction(func(L *lua.LState) int {
 		path := L.ToString(1)
-		ac.perm.AddUserPath(path)
+		ac.perm.AddUserPath(foldPath(path))
 		return 0 // number of results
 	}))
 
@@ -206,7 +206,7 @@ func (ac *Config) LoadServerConfigFunctions(L *lua.LState, filename string) erro
 	// as having *admin* rights.
 	L.SetGlobal("AddAdminPrefix", L.NewFunction(func(L *lua.LState) int {
 		path := L.ToString(1)
-		ac.perm.AddAdminPath(path)
+		ac.perm.AddAdminPath(foldPath(path))
 		return 0 // number of results
 	}))
 
