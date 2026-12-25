@@ -340,7 +340,7 @@ func (p *Parser) listItem(data []byte, flags *ast.ListType) int {
 	line = i
 
 	// process the following lines
-	containsBlankLine := false
+	blankLines := 0 // right before the current line
 	sublist := 0
 
 gatherlines:
@@ -348,7 +348,7 @@ gatherlines:
 		// if it is an empty line, guess that it is part of this item
 		// and move on to the next line
 		var blank bool
-		if i, blank = nextGatheredLine(data, line, i, &containsBlankLine); blank {
+		if i, blank = nextGatheredLine(data, line, i, &blankLines); blank {
 			quoteActive = false
 			line = i
 			continue
@@ -367,10 +367,7 @@ gatherlines:
 				break gatherlines
 			}
 			if verbatim {
-				if containsBlankLine {
-					containsBlankLine = false
-					raw.WriteByte('\n')
-				}
+				writeBlankLines(&raw, &blankLines)
 				// the lines in the fence lose only the columns before it. So
 				// does the closing line, unless that leaves it indented too
 				// much to close the fence.
@@ -422,14 +419,14 @@ gatherlines:
 			if indent <= itemIndent {
 				if listTypeChanged(chunk, *flags, definitionItem) {
 					*flags |= ast.ListItemEndOfList
-				} else if containsBlankLine {
+				} else if blankLines > 0 {
 					*flags |= ast.ListItemContainsBlock
 				}
 
 				break gatherlines
 			}
 
-			if containsBlankLine {
+			if blankLines > 0 {
 				*flags |= ast.ListItemContainsBlock
 			}
 
@@ -465,7 +462,7 @@ gatherlines:
 		case p.isPrefixHeading(chunk), p.isPrefixSpecialHeading(chunk):
 			// if the heading is not indented, it is not nested in the list
 			// and thus ends the list
-			if containsBlankLine && indent < 4 {
+			if blankLines > 0 && indent < 4 {
 				*flags |= ast.ListItemEndOfList
 				break gatherlines
 			}
@@ -484,14 +481,13 @@ gatherlines:
 
 		// a fence after an empty line is part of this item if it is
 		// indented to its content
-		case containsBlankLine && opensFence && indent >= contentIndent:
-			raw.WriteByte('\n')
+		case blankLines > 0 && opensFence && indent >= contentIndent:
 			*flags |= ast.ListItemContainsBlock
 
 		// anything following an empty line is only part
 		// of this item if it is indented 4 spaces
 		// (regardless of the indentation of the beginning of the item)
-		case containsBlankLine && indent < 4:
+		case blankLines > 0 && indent < 4:
 			if *flags&ast.ListTypeDefinition != 0 && i < len(data)-1 {
 				// is the next item still a part of this list? It is if this
 				// line is a term: the next line, or the first one after
@@ -510,17 +506,13 @@ gatherlines:
 			break gatherlines
 
 		// a blank line means this should be parsed as a block
-		case containsBlankLine:
-			raw.WriteByte('\n')
+		case blankLines > 0:
 			*flags |= ast.ListItemContainsBlock
 		}
 
 		// if this line was preceded by one or more blanks,
-		// re-introduce the blank into the buffer
-		if containsBlankLine {
-			containsBlankLine = false
-			raw.WriteByte('\n')
-		}
+		// re-introduce them into the buffer
+		writeBlankLines(&raw, &blankLines)
 
 		// add the line into the working buffer without prefix
 		raw.Write(chunk)

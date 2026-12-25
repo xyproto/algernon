@@ -83,17 +83,24 @@ func emphasis(p *Parser, data []byte, offset int) (int, ast.Node) {
 }
 
 // linkDestinationEnd returns the index after a link destination (a) at data[i],
-// or 0 if there isn't one or it isn't a single word.
+// or 0 if there isn't one or it isn't a single word. Parentheses in it must be
+// balanced.
 func linkDestinationEnd(data []byte, i int) int {
 	if data[i] != '(' {
 		return 0
 	}
+	depth := 1
 	for i++; i < len(data) && !IsSpace(data[i]); i++ {
 		switch data[i] {
-		case '(', '[':
+		case '[':
 			return 0
+		case '(':
+			depth++
 		case ')':
-			return i + 1
+			depth--
+			if depth == 0 {
+				return i + 1
+			}
 		}
 	}
 	return 0
@@ -243,13 +250,14 @@ func findEmphChar(p *Parser, data []byte, base int, c byte) int {
 }
 
 // atWordBoundary returns true if what comes after data is not inside a word:
-// data is empty or ends with a space or punctuation.
+// data is empty or ends with a space, punctuation or a symbol.
 func atWordBoundary(data []byte) bool {
 	if len(data) == 0 || IsSpace(data[len(data)-1]) {
 		return true
 	}
 	_, size := utf8.DecodeLastRune(data)
-	return IsPunctuation2(data[len(data)-size:])
+	last := data[len(data)-size:]
+	return IsPunctuation2(last) || startsWithSymbol(last)
 }
 
 // helperEmphasis parses single emphasis, data starts after its opener. inWord
@@ -287,7 +295,8 @@ func helperEmphasis(p *Parser, data []byte, c byte, inWord bool) (int, ast.Node)
 		if data[i] == c && !IsSpace(data[i-1]) {
 			if p.extensions&NoIntraEmphasis != 0 {
 				rest := data[i+1:]
-				if !(len(rest) == 0 || IsSpace(rest[0]) || IsPunctuation2(rest)) {
+				// a symbol doesn't close an opener inside a word: 5*€3 and 4*€2
+				if !(len(rest) == 0 || IsSpace(rest[0]) || IsPunctuation2(rest) || !inWord && startsWithSymbol(rest)) {
 					// After punctuation it can open emphasis, so what is before
 					// it is not closed: _a (_b_. Inside a word it is text, but
 					// an opener that is inside a word too doesn't get past it.
@@ -318,6 +327,11 @@ func helperEmphasis(p *Parser, data []byte, c byte, inWord bool) (int, ast.Node)
 
 func helperDoubleEmphasis(p *Parser, data []byte, c byte) (int, ast.Node) {
 	i := 0
+
+	// skip one symbol if coming from emph3, as it detected a single emphasis case
+	if len(data) > 0 && data[0] == c {
+		i = 1
+	}
 
 	searches := p.emphSearches(data, c, true)
 	defer searches.done()

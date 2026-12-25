@@ -196,10 +196,8 @@ func math(_ *Parser, data []byte, offset int) (int, ast.Node) {
 		return 0, nil
 	}
 
-	// find next '$'
-	var end int
-	for end = 1; end < len(data) && data[end] != '$'; end++ {
-	}
+	// find next '$' that is not escaped
+	end := skipUntilUnescapedChar(data, 1, '$')
 
 	// no matching $
 	if end == len(data) {

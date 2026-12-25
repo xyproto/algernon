@@ -219,14 +219,14 @@ func scanFootnote(data []byte, i, indentSize int) (blockStart, blockEnd int, con
 	blockEnd = i
 
 	// process the following lines
-	containsBlankLine := false
+	blankLines := 0
 
 gatherLines:
 	for blockEnd < len(data) {
 		// if it is an empty line, guess that it is part of this item
 		// and move on to the next line
 		var blank bool
-		if i, blank = nextGatheredLine(data, blockEnd, i, &containsBlankLine); blank {
+		if i, blank = nextGatheredLine(data, blockEnd, i, &blankLines); blank {
 			blockEnd = i
 			continue
 		}
@@ -238,11 +238,8 @@ gatherLines:
 			break gatherLines
 		}
 
-		// if there were blank lines before this one, insert a new one now
-		if containsBlankLine {
-			raw.WriteByte('\n')
-			containsBlankLine = false
-		}
+		// if there were blank lines before this one, insert them now
+		writeBlankLines(&raw, &blankLines)
 
 		// get rid of that first tab, write to buffer
 		raw.Write(data[blockEnd+n : i])
